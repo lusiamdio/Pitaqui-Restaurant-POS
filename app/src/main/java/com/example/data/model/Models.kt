@@ -21,6 +21,10 @@ data class RestaurantProfile(
     val plan: String = "ENTERPRISE",
     val marketplaceEnabled: Boolean = true,
     val seeded: Boolean = false,
+    val taxRate: Double = 14.0,
+    val serviceChargeRate: Double = 5.0,
+    val deliveryFee: Double = 1500.0,
+    val promoCodes: String = "PITAQUI10:10,VIP15:15,LUANDA5:5",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
@@ -97,6 +101,7 @@ data class OrderRecord(
     val changeDue: Double = 0.0,
     val notes: String = "",
     val syncState: String = "SYNCED",
+    val billable: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
@@ -305,4 +310,7 @@ data class ReceiptData(
     val changeDue: Double,
     val offlineRecorded: Boolean,
     val timestampLabel: String,
+    val taxRatePercent: Double = 14.0,
+    val serviceChargeRatePercent: Double = 5.0,
+    val customerName: String = "",
 )

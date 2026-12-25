@@ -55,12 +55,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.AppLanguage
+import com.example.core.DEFAULT_DELIVERY_FEE
+import com.example.core.DEFAULT_PROMO_CODES
+import com.example.core.DEFAULT_SERVICE_CHARGE_RATE
+import com.example.core.DEFAULT_TAX_RATE
 import com.example.core.formatCurrency
 import com.example.core.tr
 import com.example.data.model.AuditLog
@@ -389,6 +394,7 @@ fun AdminSubscriptionsAuditScreen(
     lang: AppLanguage,
     onChangePlan: (String) -> Unit,
     onChangeCurrency: (String) -> Unit,
+    onSaveBusinessSettings: (String, String, Double, Double, Double, String) -> Unit,
 ) {
     ResponsiveScreenBox(modifier = Modifier.background(MaterialTheme.colorScheme.background)) { windowClass, _ ->
         val hPad = horizontalPaddingFor(windowClass)
@@ -412,6 +418,16 @@ fun AdminSubscriptionsAuditScreen(
                     Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = Gold500)
                     Text(tr(lang, "Super Admin, Subscrições & Auditoria", "Super Admin, Plans & Audit"), style = MaterialTheme.typography.headlineMedium)
                 }
+            }
+
+            // Editable Business, Tax & Promo Settings
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                BusinessSettingsCard(
+                    profile = profile,
+                    lang = lang,
+                    isExpanded = isExpanded,
+                    onSave = onSaveBusinessSettings,
+                )
             }
 
             // Configurable Currency
@@ -518,3 +534,144 @@ private fun PlanCard(
         }
     }
 }
+
+@Composable
+private fun BusinessSettingsCard(
+    profile: RestaurantProfile?,
+    lang: AppLanguage,
+    isExpanded: Boolean,
+    onSave: (String, String, Double, Double, Double, String) -> Unit,
+) {
+    var businessName by remember(profile?.businessName) { mutableStateOf(profile?.businessName ?: "Pitaqui Bistro") }
+    var nif by remember(profile?.nif) { mutableStateOf(profile?.nif ?: "") }
+    var taxRateText by remember(profile?.taxRate) {
+        mutableStateOf((profile?.taxRate ?: DEFAULT_TAX_RATE).toString())
+    }
+    var serviceText by remember(profile?.serviceChargeRate) {
+        mutableStateOf((profile?.serviceChargeRate ?: DEFAULT_SERVICE_CHARGE_RATE).toString())
+    }
+    var deliveryText by remember(profile?.deliveryFee) {
+        mutableStateOf((profile?.deliveryFee ?: DEFAULT_DELIVERY_FEE).toInt().toString())
+    }
+    var promoCodes by remember(profile?.promoCodes) {
+        mutableStateOf(profile?.promoCodes?.ifBlank { DEFAULT_PROMO_CODES } ?: DEFAULT_PROMO_CODES)
+    }
+
+    ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                tr(lang, "Dados Fiscais, Taxas & Cupões", "Business, Tax & Promo Settings"),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (isExpanded) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = businessName,
+                        onValueChange = { businessName = it },
+                        label = { Text(tr(lang, "Nome do Restaurante", "Restaurant Name")) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1.4f),
+                    )
+                    OutlinedTextField(
+                        value = nif,
+                        onValueChange = { nif = it },
+                        label = { Text("NIF") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = taxRateText,
+                        onValueChange = { taxRateText = it },
+                        label = { Text("IVA (%)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = serviceText,
+                        onValueChange = { serviceText = it },
+                        label = { Text(tr(lang, "Taxa Serviço (%)", "Service (%)")) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = deliveryText,
+                        onValueChange = { deliveryText = it },
+                        label = { Text(tr(lang, "Entrega (${profile?.currency ?: "AOA"})", "Delivery (${profile?.currency ?: "AOA"})")) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                OutlinedTextField(
+                    value = businessName,
+                    onValueChange = { businessName = it },
+                    label = { Text(tr(lang, "Nome do Restaurante", "Restaurant Name")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = nif,
+                    onValueChange = { nif = it },
+                    label = { Text("NIF") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = taxRateText,
+                        onValueChange = { taxRateText = it },
+                        label = { Text("IVA (%)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = serviceText,
+                        onValueChange = { serviceText = it },
+                        label = { Text(tr(lang, "Serviço (%)", "Service (%)")) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                OutlinedTextField(
+                    value = deliveryText,
+                    onValueChange = { deliveryText = it },
+                    label = { Text(tr(lang, "Taxa de Entrega (${profile?.currency ?: "AOA"})", "Delivery Fee (${profile?.currency ?: "AOA"})")) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            OutlinedTextField(
+                value = promoCodes,
+                onValueChange = { promoCodes = it },
+                label = { Text(tr(lang, "Cupões (CODIGO:%, separados por vírgula)", "Promo Codes (CODE:%, comma-separated)")) },
+                placeholder = { Text(DEFAULT_PROMO_CODES) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = {
+                    val tax = taxRateText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_TAX_RATE
+                    val srv = serviceText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_SERVICE_CHARGE_RATE
+                    val del = deliveryText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_DELIVERY_FEE
+                    onSave(businessName.trim().ifBlank { "Pitaqui Bistro" }, nif.trim(), tax, srv, del, promoCodes.trim())
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Navy900),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("save_business_settings_button"),
+            ) {
+                Text(tr(lang, "Guardar Definições", "Save Settings"), fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+

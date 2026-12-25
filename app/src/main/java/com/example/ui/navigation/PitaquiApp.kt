@@ -35,7 +35,10 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.PointOfSale
+import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material.icons.rounded.TableRestaurant
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -193,17 +196,19 @@ private fun PitaquiAuthenticatedShell(
     val isSeeding by vm.isSeeding.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val branches by vm.branches.collectAsStateWithLifecycle()
+    val activeBranchId by vm.activeBranchId.collectAsStateWithLifecycle()
+    val pricingConfig by vm.pricingConfig.collectAsStateWithLifecycle()
     val products by vm.products.collectAsStateWithLifecycle()
-    val orders by vm.orders.collectAsStateWithLifecycle()
-    val tables by vm.tables.collectAsStateWithLifecycle()
-    val inventory by vm.inventory.collectAsStateWithLifecycle()
+    val orders by vm.filteredOrders.collectAsStateWithLifecycle()
+    val tables by vm.filteredTables.collectAsStateWithLifecycle()
+    val inventory by vm.filteredInventory.collectAsStateWithLifecycle()
     val stockMovements by vm.stockMovements.collectAsStateWithLifecycle()
     val suppliers by vm.suppliers.collectAsStateWithLifecycle()
     val purchaseOrders by vm.purchaseOrders.collectAsStateWithLifecycle()
     val customers by vm.customers.collectAsStateWithLifecycle()
     val employees by vm.employees.collectAsStateWithLifecycle()
-    val shifts by vm.shifts.collectAsStateWithLifecycle()
-    val expenses by vm.expenses.collectAsStateWithLifecycle()
+    val shifts by vm.filteredShifts.collectAsStateWithLifecycle()
+    val expenses by vm.filteredExpenses.collectAsStateWithLifecycle()
     val auditLogs by vm.auditLogs.collectAsStateWithLifecycle()
     val pendingTx by vm.pendingTransactions.collectAsStateWithLifecycle()
     val financials by vm.financialSummary.collectAsStateWithLifecycle()
@@ -220,6 +225,13 @@ private fun PitaquiAuthenticatedShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val currency = profile?.currency ?: "AOA"
     val pendingCount = remember(pendingTx) { pendingTx.count { it.syncStatus == "PENDING" } }
+    val activeBranchLabel = remember(branches, activeBranchId, lang) {
+        if (activeBranchId.isBlank()) tr(lang, "Todas Filiais", "All Branches")
+        else branches.firstOrNull { it.id == activeBranchId }?.name ?: tr(lang, "Todas Filiais", "All Branches")
+    }
+    val promoHint = remember(pricingConfig.promoCodesRaw) {
+        pricingConfig.promoCodes.keys.take(2).joinToString(" / ")
+    }
 
     // Safe back navigation from sub-modules or secondary tabs
     BackHandler(enabled = activeSubModule != null || activeTab != MainTab.DASHBOARD) {
@@ -330,6 +342,63 @@ private fun PitaquiAuthenticatedShell(
                             }
                         },
                         actions = {
+                            if (branches.isNotEmpty()) {
+                                var branchMenuOpen by remember { mutableStateOf(false) }
+                                Box {
+                                    TextButton(
+                                        onClick = { branchMenuOpen = true },
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("branch_switcher_button"),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Store,
+                                            contentDescription = tr(lang, "Trocar filial", "Switch branch"),
+                                            tint = Navy900,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = activeBranchLabel.take(14),
+                                            color = Navy900,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = branchMenuOpen,
+                                        onDismissRequest = { branchMenuOpen = false },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    tr(lang, "Todas as Filiais", "All Branches"),
+                                                    fontWeight = if (activeBranchId.isBlank()) FontWeight.Bold else FontWeight.Normal,
+                                                )
+                                            },
+                                            onClick = {
+                                                vm.setActiveBranch("")
+                                                branchMenuOpen = false
+                                            },
+                                        )
+                                        branches.forEach { b ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        b.name,
+                                                        fontWeight = if (activeBranchId == b.id) FontWeight.Bold else FontWeight.Normal,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    vm.setActiveBranch(b.id)
+                                                    branchMenuOpen = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (useSidebar) {
                                 TextButton(
                                     onClick = {
@@ -489,6 +558,7 @@ private fun PitaquiAuthenticatedShell(
                             lang = lang,
                             onChangePlan = vm::setSubscriptionPlan,
                             onChangeCurrency = vm::setCurrency,
+                            onSaveBusinessSettings = vm::updateBusinessSettings,
                         )
                         null -> when (activeTab) {
                             MainTab.DASHBOARD -> DashboardScreen(
@@ -511,6 +581,8 @@ private fun PitaquiAuthenticatedShell(
                             )
                             MainTab.POS -> PosScreen(
                                 products = products,
+                                customers = customers,
+                                promoHint = promoHint,
                                 cart = cart,
                                 currencyCode = currency,
                                 lang = lang,
@@ -519,6 +591,7 @@ private fun PitaquiAuthenticatedShell(
                                 onUpdateQty = vm::updateCartQty,
                                 onSetOrderType = vm::setOrderType,
                                 onApplyPromo = vm::applyPromoCode,
+                                onSelectCustomer = vm::selectCartCustomer,
                                 onSuspendCart = vm::suspendCurrentCart,
                                 onRestoreSuspended = vm::restoreSuspendedCart,
                                 onClearCart = vm::clearCart,

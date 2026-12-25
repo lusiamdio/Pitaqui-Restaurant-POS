@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -61,6 +63,9 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.AppLanguage
 import com.example.core.formatCurrency
+import com.example.core.formatRateLabel
+import com.example.core.printReceiptPdf
+import com.example.core.shareReceiptText
 import com.example.core.tr
 import com.example.data.model.ReceiptData
 import com.example.ui.theme.Amber100
@@ -472,6 +477,9 @@ fun ReceiptModalDialog(
                 ) {
                     ReceiptRow(tr(lang, "Operador", "Cashier"), receipt.cashierName)
                     ReceiptRow(tr(lang, "Tipo", "Type"), receipt.orderType + if (receipt.tableName.isNotBlank()) " • ${receipt.tableName}" else "")
+                    if (receipt.customerName.isNotBlank()) {
+                        ReceiptRow(tr(lang, "Cliente", "Customer"), receipt.customerName)
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = receipt.itemsSummary,
@@ -485,9 +493,13 @@ fun ReceiptModalDialog(
                     if (receipt.discount > 0) {
                         ReceiptRow(tr(lang, "Desconto", "Discount"), "-${formatCurrency(receipt.discount, currencyCode)}", mono = true)
                     }
-                    ReceiptRow("IVA (14%)", formatCurrency(receipt.tax, currencyCode), mono = true)
+                    ReceiptRow("IVA (${formatRateLabel(receipt.taxRatePercent)})", formatCurrency(receipt.tax, currencyCode), mono = true)
                     if (receipt.serviceCharge > 0) {
-                        ReceiptRow(tr(lang, "Taxa Serviço (5%)", "Service Charge (5%)"), formatCurrency(receipt.serviceCharge, currencyCode), mono = true)
+                        ReceiptRow(
+                            "${tr(lang, "Taxa Serviço", "Service Charge")} (${formatRateLabel(receipt.serviceChargeRatePercent)})",
+                            formatCurrency(receipt.serviceCharge, currencyCode),
+                            mono = true,
+                        )
                     }
                     if (receipt.deliveryFee > 0) {
                         ReceiptRow(tr(lang, "Entrega", "Delivery Fee"), formatCurrency(receipt.deliveryFee, currencyCode), mono = true)
@@ -513,27 +525,47 @@ fun ReceiptModalDialog(
                     }
                 }
 
+                val context = LocalContext.current
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
+                        onClick = { printReceiptPdf(context, receipt, currencyCode, lang) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("print_receipt_button"),
                     ) {
                         Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr(lang, "PDF/Térmica", "Print/PDF"))
+                        Text(tr(lang, "PDF/Térmica", "Print/PDF"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    androidx.compose.material3.IconButton(
+                        onClick = { shareReceiptText(context, receipt, currencyCode, lang) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+                            .testTag("share_receipt_button"),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Share,
+                            contentDescription = tr(lang, "Partilhar recibo", "Share receipt"),
+                            tint = Navy900,
+                        )
                     }
                     Button(
                         onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .testTag("close_receipt_button"),
                     ) {
-                        Text(tr(lang, "Concluir", "Done"))
+                        Text(tr(lang, "Concluir", "Done"), maxLines = 1)
                     }
                 }
             }

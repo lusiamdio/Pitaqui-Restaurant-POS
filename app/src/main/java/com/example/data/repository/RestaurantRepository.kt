@@ -106,6 +106,7 @@ class RestaurantRepository(
                         list.map { p ->
                             CachedProductEntity(
                                 id = p.id,
+                                userId = uid,
                                 name = p.name,
                                 sku = p.sku,
                                 category = p.category,
@@ -129,8 +130,8 @@ class RestaurantRepository(
         )
     }
 
-    fun observeCachedProducts(): Flow<List<Product>> =
-        offlineDao.observeCachedProducts().map { rows ->
+    fun observeCachedProducts(uid: String): Flow<List<Product>> =
+        offlineDao.observeCachedProducts(uid).map { rows ->
             rows.map { r ->
                 Product(
                     id = r.id,
@@ -151,8 +152,8 @@ class RestaurantRepository(
             }
         }
 
-    fun observePendingTransactions(): Flow<List<PendingTransactionEntity>> =
-        offlineDao.observePendingTransactions()
+    fun observePendingTransactions(uid: String): Flow<List<PendingTransactionEntity>> =
+        offlineDao.observePendingTransactions(uid)
 
     fun observeOrders(uid: String): Flow<List<OrderRecord>> = flow {
         val path = "users/$uid/orders"
@@ -305,6 +306,10 @@ class RestaurantRepository(
                         "plan" to "ENTERPRISE",
                         "marketplaceEnabled" to true,
                         "seeded" to false,
+                        "taxRate" to 14.0,
+                        "serviceChargeRate" to 5.0,
+                        "deliveryFee" to 1500.0,
+                        "promoCodes" to "PITAQUI10:10,VIP15:15,LUANDA5:5",
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp(),
                     ),
@@ -327,18 +332,26 @@ class RestaurantRepository(
         language: String? = null,
         plan: String? = null,
         marketplaceEnabled: Boolean? = null,
+        taxRate: Double? = null,
+        serviceChargeRate: Double? = null,
+        deliveryFee: Double? = null,
+        promoCodes: String? = null,
     ): Result<Unit> {
         val uid = runCatching { requireUid() }.getOrElse { return Result.failure(it) }
         val docRef = userCol(uid, "settings").document("profile")
         return try {
             val updates = cleanMap(
                 mapOf(
-                    "businessName" to businessName?.trim()?.take(120),
+                    "businessName" to businessName?.trim()?.take(120)?.takeIf { it.isNotEmpty() },
                     "nif" to nif?.trim()?.take(40),
                     "currency" to currency,
                     "language" to language,
                     "plan" to plan,
                     "marketplaceEnabled" to marketplaceEnabled,
+                    "taxRate" to taxRate?.coerceIn(0.0, 50.0),
+                    "serviceChargeRate" to serviceChargeRate?.coerceIn(0.0, 30.0),
+                    "deliveryFee" to deliveryFee?.coerceAtLeast(0.0),
+                    "promoCodes" to promoCodes?.trim()?.take(400),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ),
             )
@@ -515,6 +528,7 @@ class RestaurantRepository(
                         "changeDue" to order.changeDue.coerceAtLeast(0.0),
                         "notes" to order.notes.take(300),
                         "syncState" to syncState,
+                        "billable" to order.billable,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp(),
                     ),
@@ -539,8 +553,8 @@ class RestaurantRepository(
             Result.failure(e)
         }
 
-    suspend fun syncPendingOrders(): Result<Int> {
-        val pending = offlineDao.getUnsyncedTransactions()
+    suspend fun syncPendingOrders(uid: String): Result<Int> {
+        val pending = offlineDao.getUnsyncedTransactions(uid)
         var syncedCount = 0
         for (tx in pending) {
             val res = createOrderOnline(
@@ -572,6 +586,7 @@ class RestaurantRepository(
                     changeDue = tx.changeDue,
                     notes = tx.notes,
                     syncState = "OFFLINE_SYNCED",
+                    billable = tx.billable,
                 ),
                 syncState = "OFFLINE_SYNCED",
             )
@@ -872,6 +887,32 @@ class RestaurantRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun recordCustomerOrder(
+        customerId: String,
+        amount: Double,
+        pointsEarned: Long,
+    ): Result<Unit> {
+        val uid = runCatching { requireUid() }.getOrElse { return Result.failure(it) }
+        if (customerId.isBlank()) return Result.success(Unit)
+        val docRef = userCol(uid, "customers").document(customerId)
+        return try {
+            docRef.update(
+                mapOf(
+                    "ordersCount" to FieldValue.increment(1L),
+                    "lifetimeValue" to FieldValue.increment(amount.coerceAtLeast(0.0)),
+                    "loyaltyPoints" to FieldValue.increment(pointsEarned.coerceAtLeast(0L)),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docRef.path)
             Result.failure(e)
         }
     }

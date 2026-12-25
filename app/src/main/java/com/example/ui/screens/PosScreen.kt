@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestaurantMenu
@@ -79,7 +80,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.AppLanguage
 import com.example.core.formatCurrency
+import com.example.core.formatRateLabel
 import com.example.core.tr
+import com.example.data.model.Customer
 import com.example.data.model.Product
 import com.example.ui.components.AsyncLocalDrawable
 import com.example.ui.components.EmptyModuleState
@@ -100,6 +103,8 @@ import com.example.ui.viewmodel.PosCartState
 @Composable
 fun PosScreen(
     products: List<Product>,
+    customers: List<Customer>,
+    promoHint: String,
     cart: PosCartState,
     currencyCode: String,
     lang: AppLanguage,
@@ -108,6 +113,7 @@ fun PosScreen(
     onUpdateQty: (String, Int) -> Unit,
     onSetOrderType: (String) -> Unit,
     onApplyPromo: (String) -> Unit,
+    onSelectCustomer: (Customer?) -> Unit,
     onSuspendCart: () -> Unit,
     onRestoreSuspended: (String) -> Unit,
     onClearCart: () -> Unit,
@@ -339,12 +345,15 @@ fun PosScreen(
                 ) {
                     PosCartPanel(
                         cart = cart,
+                        customers = customers,
+                        promoHint = promoHint,
                         currencyCode = currencyCode,
                         lang = lang,
                         isOnline = isOnline,
                         onUpdateQty = onUpdateQty,
                         onSetOrderType = onSetOrderType,
                         onApplyPromo = onApplyPromo,
+                        onSelectCustomer = onSelectCustomer,
                         onSuspendCart = onSuspendCart,
                         onClearCart = onClearCart,
                         onOpenCheckout = { showCheckoutDialog = true },
@@ -412,12 +421,15 @@ fun PosScreen(
             Box(modifier = Modifier.height(600.dp)) {
                 PosCartPanel(
                     cart = cart,
+                    customers = customers,
+                    promoHint = promoHint,
                     currencyCode = currencyCode,
                     lang = lang,
                     isOnline = isOnline,
                     onUpdateQty = onUpdateQty,
                     onSetOrderType = onSetOrderType,
                     onApplyPromo = onApplyPromo,
+                    onSelectCustomer = onSelectCustomer,
                     onSuspendCart = {
                         onSuspendCart()
                         showCartModal = false
@@ -545,19 +557,24 @@ private fun PosProductCard(
 @Composable
 private fun PosCartPanel(
     cart: PosCartState,
+    customers: List<Customer>,
+    promoHint: String,
     currencyCode: String,
     lang: AppLanguage,
     isOnline: Boolean,
     onUpdateQty: (String, Int) -> Unit,
     onSetOrderType: (String) -> Unit,
     onApplyPromo: (String) -> Unit,
+    onSelectCustomer: (Customer?) -> Unit,
     onSuspendCart: () -> Unit,
     onClearCart: () -> Unit,
     onOpenCheckout: () -> Unit,
     onClose: (() -> Unit)? = null,
 ) {
-    var promoText by remember { mutableStateOf(cart.promoCode) }
+    var promoText by remember(cart.promoCode) { mutableStateOf(cart.promoCode) }
+    var showCustomerPicker by remember { mutableStateOf(false) }
     val orderTypes = listOf("DINE_IN", "TAKEAWAY", "DELIVERY", "COLLECTION")
+    val distinctStations = remember(cart.lines) { cart.lines.map { it.product.station }.distinct() }
 
     Column(
         modifier = Modifier
@@ -610,9 +627,44 @@ private fun PosCartPanel(
             }
         }
 
-        if (cart.selectedTableName.isNotBlank()) {
-            StatusPill("${tr(lang, "Mesa", "Table")}: ${cart.selectedTableName}", "indigo")
-            Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (cart.selectedTableName.isNotBlank()) {
+                StatusPill("${tr(lang, "Mesa", "Table")}: ${cart.selectedTableName}", "indigo")
+            }
+            if (distinctStations.size > 1) {
+                StatusPill("${distinctStations.size} ${tr(lang, "estações KDS", "KDS stations")}", "amber")
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Surface(
+                onClick = { showCustomerPicker = true },
+                shape = RoundedCornerShape(10.dp),
+                color = if (cart.selectedCustomerId.isNotBlank()) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("pos_customer_picker_chip"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(14.dp), tint = Navy900)
+                    Text(
+                        text = cart.customerName.ifBlank { tr(lang, "Cliente CRM", "CRM Customer") },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Navy900,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 120.dp),
+                    )
+                }
+            }
         }
 
         HorizontalDivider(color = BorderSubtle)
@@ -686,7 +738,7 @@ private fun PosCartPanel(
             OutlinedTextField(
                 value = promoText,
                 onValueChange = { promoText = it },
-                placeholder = { Text("PITAQUI10 / VIP15", fontSize = 12.sp) },
+                placeholder = { Text(promoHint.ifBlank { "PITAQUI10" }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Rounded.LocalOffer, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
@@ -704,8 +756,13 @@ private fun PosCartPanel(
         if (cart.discountAmount > 0) {
             CartTotalLine("${tr(lang, "Desconto", "Discount")} (-${cart.discountPercent.toInt()}%)", "-${formatCurrency(cart.discountAmount, currencyCode)}")
         }
-        CartTotalLine("IVA (14%)", formatCurrency(cart.taxAmount, currencyCode))
-        if (cart.serviceCharge > 0) CartTotalLine(tr(lang, "Serviço (5%)", "Service (5%)"), formatCurrency(cart.serviceCharge, currencyCode))
+        CartTotalLine("IVA (${formatRateLabel(cart.taxRate)})", formatCurrency(cart.taxAmount, currencyCode))
+        if (cart.serviceCharge > 0) {
+            CartTotalLine(
+                "${tr(lang, "Serviço", "Service")} (${formatRateLabel(cart.serviceChargeRate)})",
+                formatCurrency(cart.serviceCharge, currencyCode),
+            )
+        }
         if (cart.deliveryFee > 0) CartTotalLine(tr(lang, "Entrega", "Delivery"), formatCurrency(cart.deliveryFee, currencyCode))
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -735,6 +792,72 @@ private fun PosCartPanel(
                 if (isOnline) tr(lang, "Cobrar Agora", "Charge Now") else tr(lang, "Registar Offline", "Record Offline"),
                 fontWeight = FontWeight.Bold,
             )
+        }
+    }
+
+    if (showCustomerPicker) {
+        ResponsiveDialog(onDismissRequest = { showCustomerPicker = false }, maxWidth = 460.dp) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(tr(lang, "Associar Cliente CRM", "Link CRM Customer"), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    tr(lang, "Pontos de fidelidade serão creditados automaticamente após pagamento.", "Loyalty points are credited automatically after checkout."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (cart.selectedCustomerId.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            onSelectCustomer(null)
+                            showCustomerPicker = false
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    ) {
+                        Text(tr(lang, "Remover cliente associado", "Clear linked customer"))
+                    }
+                }
+                if (customers.isEmpty()) {
+                    Text(
+                        tr(lang, "Sem clientes registados no CRM ainda.", "No CRM customers registered yet."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    customers.forEach { cust ->
+                        Surface(
+                            onClick = {
+                                onSelectCustomer(cust)
+                                showCustomerPicker = false
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, if (cart.selectedCustomerId == cust.id) Navy900 else BorderSubtle),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(cust.name, style = MaterialTheme.typography.titleSmall, color = Navy900)
+                                    Text("${cust.phone} • ${cust.loyaltyPoints} pts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                StatusPill(cust.segment, if (cust.segment == "VIP") "amber" else "slate")
+                            }
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = { showCustomerPicker = false },
+                    modifier = Modifier.align(Alignment.End).height(48.dp),
+                ) {
+                    Text(tr(lang, "Fechar", "Close"))
+                }
+            }
         }
     }
 }

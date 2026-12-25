@@ -4,9 +4,19 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.AppLanguage
+import com.example.core.DEFAULT_DELIVERY_FEE
+import com.example.core.DEFAULT_PROMO_CODES
+import com.example.core.DEFAULT_SERVICE_CHARGE_RATE
+import com.example.core.DEFAULT_TAX_RATE
 import com.example.core.NetworkMonitor
+import com.example.core.PricingConfig
 import com.example.core.StaffRole
+import com.example.core.buildStationSplits
+import com.example.core.calculateCartTotals
+import com.example.core.calculateExpectedShiftCash
 import com.example.core.formatCurrency
+import com.example.core.formatLinesSummary
+import com.example.core.loyaltyPointsForTotal
 import com.example.data.ai.PitaquiAiService
 import com.example.data.local.PendingTransactionEntity
 import com.example.data.model.AuditLog
@@ -56,21 +66,35 @@ data class PosCartState(
     val orderType: String = "DINE_IN",
     val selectedTableId: String = "",
     val selectedTableName: String = "",
+    val selectedCustomerId: String = "",
     val customerName: String = "",
     val customerPhone: String = "",
     val discountPercent: Double = 0.0,
     val promoCode: String = "",
     val notes: String = "",
+    val taxRate: Double = DEFAULT_TAX_RATE,
+    val serviceChargeRate: Double = DEFAULT_SERVICE_CHARGE_RATE,
+    val deliveryFeeRate: Double = DEFAULT_DELIVERY_FEE,
     val suspendedCarts: List<SuspendedCart> = emptyList(),
 ) {
-    val subtotal: Double get() = lines.sumOf { it.lineTotal }
-    val costTotal: Double get() = lines.sumOf { it.lineCost }
-    val discountAmount: Double get() = subtotal * (discountPercent / 100.0)
-    val taxableBase: Double get() = (subtotal - discountAmount).coerceAtLeast(0.0)
-    val taxAmount: Double get() = taxableBase * 0.14
-    val serviceCharge: Double get() = if (orderType == "DINE_IN") taxableBase * 0.05 else 0.0
-    val deliveryFee: Double get() = if (orderType == "DELIVERY" && lines.isNotEmpty()) 1500.0 else 0.0
-    val total: Double get() = (taxableBase + taxAmount + serviceCharge + deliveryFee).coerceAtLeast(0.0)
+    private val totals
+        get() = calculateCartTotals(
+            lines = lines,
+            orderType = orderType,
+            discountPercent = discountPercent,
+            taxRatePercent = taxRate,
+            serviceChargeRatePercent = serviceChargeRate,
+            deliveryFeeAmount = deliveryFeeRate,
+        )
+
+    val subtotal: Double get() = totals.subtotal
+    val costTotal: Double get() = totals.costTotal
+    val discountAmount: Double get() = totals.discountAmount
+    val taxableBase: Double get() = totals.taxableBase
+    val taxAmount: Double get() = totals.taxAmount
+    val serviceCharge: Double get() = totals.serviceCharge
+    val deliveryFee: Double get() = totals.deliveryFee
+    val total: Double get() = totals.total
     val totalQty: Int get() = lines.sumOf { it.quantity }
 }
 
@@ -158,7 +182,7 @@ class RestaurantViewModel(
         observeSafe(repository.observeProducts(currentUserId), emptyList(), "products")
 
     val cachedProducts: StateFlow<List<Product>> =
-        repository.observeCachedProducts()
+        repository.observeCachedProducts(currentUserId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
     val products: StateFlow<List<Product>> = combine(onlineProducts, cachedProducts) { online, cached ->
@@ -166,7 +190,7 @@ class RestaurantViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
     val pendingTransactions: StateFlow<List<PendingTransactionEntity>> =
-        repository.observePendingTransactions()
+        repository.observePendingTransactions(currentUserId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
     val orders: StateFlow<List<OrderRecord>> =
@@ -202,9 +226,36 @@ class RestaurantViewModel(
     val auditLogs: StateFlow<List<AuditLog>> =
         observeSafe(repository.observeAuditLogs(currentUserId), emptyList(), "audit_logs")
 
-    val financialSummary: StateFlow<FinancialSummary> = combine(orders, expenses) { orderList, expenseList ->
-        val validOrders = orderList.filter { it.paymentStatus != "REFUNDED" && it.status != "CANCELLED" }
-        val refundedOrders = orderList.filter { it.paymentStatus == "REFUNDED" }
+    // Active-branch scoped flows (empty activeBranchId = All Branches)
+    val pricingConfig: StateFlow<PricingConfig> = combine(profile, branches, activeBranchId) { prof, branchList, branchId ->
+        val activeBranch = branchList.firstOrNull { it.id == branchId }
+        PricingConfig.from(prof, activeBranch)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), PricingConfig())
+
+    val filteredOrders: StateFlow<List<OrderRecord>> = combine(orders, activeBranchId) { list, branchId ->
+        if (branchId.isBlank()) list else list.filter { it.branchId.isBlank() || it.branchId == branchId }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    val filteredTables: StateFlow<List<DiningTable>> = combine(tables, activeBranchId) { list, branchId ->
+        if (branchId.isBlank()) list else list.filter { it.branchId.isBlank() || it.branchId == branchId }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    val filteredInventory: StateFlow<List<InventoryItem>> = combine(inventory, activeBranchId) { list, branchId ->
+        if (branchId.isBlank()) list else list.filter { it.branchId.isBlank() || it.branchId == branchId }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    val filteredShifts: StateFlow<List<CashShift>> = combine(shifts, activeBranchId) { list, branchId ->
+        if (branchId.isBlank()) list else list.filter { it.branchId.isBlank() || it.branchId == branchId }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    val filteredExpenses: StateFlow<List<Expense>> = combine(expenses, activeBranchId) { list, branchId ->
+        if (branchId.isBlank()) list else list.filter { it.branchId.isBlank() || it.branchId == branchId }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    val financialSummary: StateFlow<FinancialSummary> = combine(filteredOrders, filteredExpenses) { orderList, expenseList ->
+        val billableOrders = orderList.filter { it.billable }
+        val validOrders = billableOrders.filter { it.paymentStatus != "REFUNDED" && it.status != "CANCELLED" }
+        val refundedOrders = billableOrders.filter { it.paymentStatus == "REFUNDED" }
         val gross = validOrders.sumOf { it.subtotal + it.serviceCharge + it.deliveryFee }
         val discounts = validOrders.sumOf { it.discount }
         val refunds = refundedOrders.sumOf { it.total }
@@ -242,9 +293,13 @@ class RestaurantViewModel(
             }
         }
         viewModelScope.launch {
-            branches.collect { list ->
-                if (_activeBranchId.value.isBlank() && list.isNotEmpty()) {
-                    _activeBranchId.value = list.first().id
+            pricingConfig.collect { cfg ->
+                _cart.update {
+                    it.copy(
+                        taxRate = cfg.taxRate,
+                        serviceChargeRate = cfg.serviceChargeRate,
+                        deliveryFeeRate = cfg.deliveryFee,
+                    )
                 }
             }
         }
@@ -292,7 +347,53 @@ class RestaurantViewModel(
 
     fun setActiveBranch(branchId: String) {
         _activeBranchId.value = branchId
+        val label = if (branchId.isBlank()) {
+            if (_language.value == AppLanguage.PT_AO) "Todas as Filiais" else "All Branches"
+        } else {
+            branches.value.firstOrNull { it.id == branchId }?.name ?: branchId
+        }
+        _toastMessage.value = label
     }
+
+    fun updateBusinessSettings(
+        businessName: String,
+        nif: String,
+        taxRate: Double,
+        serviceChargeRate: Double,
+        deliveryFee: Double,
+        promoCodes: String,
+    ) {
+        val cleanPromos = promoCodes.trim().ifBlank { DEFAULT_PROMO_CODES }
+        viewModelScope.launch {
+            val res = repository.updateProfileSettings(
+                businessName = businessName,
+                nif = nif,
+                taxRate = taxRate,
+                serviceChargeRate = serviceChargeRate,
+                deliveryFee = deliveryFee,
+                promoCodes = cleanPromos,
+            )
+            if (res.isSuccess) {
+                repository.logAudit(
+                    actorLabel(),
+                    _activeRole.value.name,
+                    "UPDATE_SETTINGS",
+                    "SETTINGS",
+                    "IVA=${taxRate}%, Serv=${serviceChargeRate}%, Ent=${deliveryFee}",
+                )
+                _toastMessage.value = if (_language.value == AppLanguage.PT_AO) {
+                    "Definições fiscais e cupões atualizados"
+                } else {
+                    "Business, tax & promo settings saved"
+                }
+            } else {
+                _errorBanner.value = res.exceptionOrNull()?.localizedMessage ?: "Falha ao guardar definições"
+            }
+        }
+    }
+
+    private fun effectiveBranchId(): String =
+        _activeBranchId.value.ifBlank { branches.value.firstOrNull()?.id.orEmpty() }
 
     private fun actorLabel(): String = userDisplayName?.takeIf { it.isNotBlank() } ?: "Gestor"
 
@@ -386,18 +487,36 @@ class RestaurantViewModel(
 
     fun applyPromoCode(code: String) {
         val clean = code.trim().uppercase()
-        val pct = when (clean) {
-            "PITAQUI10" -> 10.0
-            "VIP15" -> 15.0
-            "LUANDA5" -> 5.0
-            "" -> 0.0
-            else -> {
-                _toastMessage.value = "Código inválido ($clean)"
-                return
+        if (clean.isEmpty()) {
+            _cart.update { it.copy(promoCode = "", discountPercent = 0.0) }
+            return
+        }
+        val configured = pricingConfig.value.promoCodes
+        val pct = configured[clean]
+        if (pct == null) {
+            _toastMessage.value = if (_language.value == AppLanguage.PT_AO) {
+                "Código inválido ($clean)"
+            } else {
+                "Invalid promo code ($clean)"
             }
+            return
         }
         _cart.update { it.copy(promoCode = clean, discountPercent = pct) }
-        if (pct > 0) _toastMessage.value = "Cupão $clean (-${pct.toInt()}%) aplicado"
+        _toastMessage.value = if (_language.value == AppLanguage.PT_AO) {
+            "Cupão $clean (-${pct.toInt()}%) aplicado"
+        } else {
+            "Promo $clean (-${pct.toInt()}%) applied"
+        }
+    }
+
+    fun selectCartCustomer(customer: Customer?) {
+        _cart.update {
+            it.copy(
+                selectedCustomerId = customer?.id.orEmpty(),
+                customerName = customer?.name.orEmpty(),
+                customerPhone = customer?.phone.orEmpty(),
+            )
+        }
     }
 
     fun setCartCustomer(name: String, phone: String, notes: String) {
@@ -405,7 +524,15 @@ class RestaurantViewModel(
     }
 
     fun clearCart() {
-        _cart.update { PosCartState(suspendedCarts = it.suspendedCarts) }
+        val cfg = pricingConfig.value
+        _cart.update {
+            PosCartState(
+                taxRate = cfg.taxRate,
+                serviceChargeRate = cfg.serviceChargeRate,
+                deliveryFeeRate = cfg.deliveryFee,
+                suspendedCarts = it.suspendedCarts,
+            )
+        }
     }
 
     fun suspendCurrentCart() {
@@ -445,19 +572,17 @@ class RestaurantViewModel(
         val online = isOnline.value
         val idempotencyKey = "ord_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}"
         val orderNum = "PTQ-${(1000..9999).random()}"
-        val summary = c.lines.joinToString(", ") { line ->
-            val mods = if (line.modifiers.isNotEmpty()) " (${line.modifiers.joinToString("+")})" else ""
-            "${line.quantity}x ${line.product.name}$mods"
-        }.take(580)
-        val station = c.lines.firstOrNull()?.product?.station ?: "MAIN"
+        val summary = formatLinesSummary(c.lines)
         val effectivePaid = if (amountTendered >= c.total) amountTendered else c.total
         val changeDue = (effectivePaid - c.total).coerceAtLeast(0.0)
-        val activeBranch = branches.value.firstOrNull { it.id == _activeBranchId.value }
+        val branchId = effectiveBranchId()
+        val activeBranch = branches.value.firstOrNull { it.id == branchId }
         val paymentStatus = when {
             !online && paymentMethod != "CASH" -> "PENDING"
             amountTendered in 0.01..(c.total - 0.01) -> "PARTIAL"
             else -> "PAID"
         }
+        val splits = buildStationSplits(c.lines, orderNum, idempotencyKey)
 
         val receipt = ReceiptData(
             orderNumber = orderNum,
@@ -479,41 +604,53 @@ class RestaurantViewModel(
             changeDue = changeDue,
             offlineRecorded = !online,
             timestampLabel = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date()),
+            taxRatePercent = c.taxRate,
+            serviceChargeRatePercent = c.serviceChargeRate,
+            customerName = c.customerName,
         )
 
         viewModelScope.launch {
             if (online) {
-                val res = repository.createOrderOnline(
-                    OrderRecord(
-                        orderNumber = orderNum,
-                        idempotencyKey = idempotencyKey,
-                        orderType = c.orderType,
-                        status = "NEW",
-                        paymentStatus = paymentStatus,
-                        paymentMethod = paymentMethod,
-                        tableId = c.selectedTableId,
-                        tableName = c.selectedTableName,
-                        customerName = c.customerName,
-                        customerPhone = c.customerPhone,
-                        branchId = _activeBranchId.value,
-                        cashierName = actorLabel(),
-                        station = station,
-                        priority = "NORMAL",
-                        itemsSummary = summary,
-                        itemCount = c.totalQty.toLong(),
-                        subtotal = c.subtotal,
-                        discount = c.discountAmount,
-                        tax = c.taxAmount,
-                        serviceCharge = c.serviceCharge,
-                        deliveryFee = c.deliveryFee,
-                        costTotal = c.costTotal,
-                        total = c.total,
-                        amountPaid = receipt.amountPaid,
-                        changeDue = changeDue,
-                        notes = c.notes,
-                    ),
-                )
-                if (res.isSuccess) {
+                var allSucceeded = true
+                var lastErr: Throwable? = null
+                for (split in splits) {
+                    val res = repository.createOrderOnline(
+                        OrderRecord(
+                            orderNumber = split.orderNumber,
+                            idempotencyKey = split.idempotencyKey,
+                            orderType = c.orderType,
+                            status = "NEW",
+                            paymentStatus = paymentStatus,
+                            paymentMethod = paymentMethod,
+                            tableId = c.selectedTableId,
+                            tableName = c.selectedTableName,
+                            customerName = c.customerName,
+                            customerPhone = c.customerPhone,
+                            branchId = branchId,
+                            cashierName = actorLabel(),
+                            station = split.station,
+                            priority = "NORMAL",
+                            itemsSummary = split.itemsSummary,
+                            itemCount = split.itemCount,
+                            subtotal = if (split.billable) c.subtotal else 0.0,
+                            discount = if (split.billable) c.discountAmount else 0.0,
+                            tax = if (split.billable) c.taxAmount else 0.0,
+                            serviceCharge = if (split.billable) c.serviceCharge else 0.0,
+                            deliveryFee = if (split.billable) c.deliveryFee else 0.0,
+                            costTotal = if (split.billable) c.costTotal else 0.0,
+                            total = if (split.billable) c.total else 0.0,
+                            amountPaid = if (split.billable) receipt.amountPaid else 0.0,
+                            changeDue = if (split.billable) changeDue else 0.0,
+                            notes = if (splits.size > 1) "${c.notes} [Ref $orderNum]".trim() else c.notes,
+                            billable = split.billable,
+                        ),
+                    )
+                    if (res.isFailure) {
+                        allSucceeded = false
+                        lastErr = res.exceptionOrNull()
+                    }
+                }
+                if (allSucceeded) {
                     if (c.selectedTableId.isNotBlank()) {
                         repository.updateTableStatus(
                             tableId = c.selectedTableId,
@@ -521,51 +658,61 @@ class RestaurantViewModel(
                             activeTotal = c.total,
                         )
                     }
+                    if (c.selectedCustomerId.isNotBlank()) {
+                        val pts = loyaltyPointsForTotal(c.total)
+                        repository.recordCustomerOrder(c.selectedCustomerId, c.total, pts)
+                    }
                     // Automatic simple recipe inventory deduction for tracked items
                     deductIngredientsForSale(c.lines, orderNum)
+                    val splitNote = if (splits.size > 1) " (${splits.size} estações KDS)" else ""
                     repository.logAudit(
                         actorLabel(),
                         _activeRole.value.name,
                         "POS_CHECKOUT",
                         "ORDER",
-                        "$orderNum • $paymentMethod • ${formatCurrency(c.total, profile.value?.currency ?: "AOA")}",
+                        "$orderNum$splitNote • $paymentMethod • ${formatCurrency(c.total, profile.value?.currency ?: "AOA")}",
                     )
                     _lastReceipt.value = receipt
                     clearCart()
                 } else {
-                    _errorBanner.value = res.exceptionOrNull()?.localizedMessage ?: "Falha no pagamento"
+                    _errorBanner.value = lastErr?.localizedMessage ?: "Falha no pagamento"
                 }
             } else {
-                // Offline-first Room queue!
-                repository.queueOrderOffline(
-                    PendingTransactionEntity(
-                        idempotencyKey = idempotencyKey,
-                        orderNumber = orderNum,
-                        orderType = c.orderType,
-                        paymentMethod = paymentMethod,
-                        tableId = c.selectedTableId,
-                        tableName = c.selectedTableName,
-                        customerName = c.customerName,
-                        customerPhone = c.customerPhone,
-                        branchId = _activeBranchId.value,
-                        cashierName = actorLabel(),
-                        station = station,
-                        itemsSummary = summary,
-                        itemCount = c.totalQty.toLong(),
-                        subtotal = c.subtotal,
-                        discount = c.discountAmount,
-                        tax = c.taxAmount,
-                        serviceCharge = c.serviceCharge,
-                        deliveryFee = c.deliveryFee,
-                        costTotal = c.costTotal,
-                        total = c.total,
-                        amountPaid = receipt.amountPaid,
-                        changeDue = changeDue,
-                        notes = c.notes,
-                        syncStatus = "PENDING",
-                        createdAtMillis = System.currentTimeMillis(),
-                    ),
-                )
+                // Offline-first Room queue (userId-scoped & multi-station KDS ready!)
+                val now = System.currentTimeMillis()
+                for (split in splits) {
+                    repository.queueOrderOffline(
+                        PendingTransactionEntity(
+                            idempotencyKey = split.idempotencyKey,
+                            userId = currentUserId,
+                            orderNumber = split.orderNumber,
+                            orderType = c.orderType,
+                            paymentMethod = paymentMethod,
+                            tableId = c.selectedTableId,
+                            tableName = c.selectedTableName,
+                            customerName = c.customerName,
+                            customerPhone = c.customerPhone,
+                            branchId = branchId,
+                            cashierName = actorLabel(),
+                            station = split.station,
+                            itemsSummary = split.itemsSummary,
+                            itemCount = split.itemCount,
+                            subtotal = if (split.billable) c.subtotal else 0.0,
+                            discount = if (split.billable) c.discountAmount else 0.0,
+                            tax = if (split.billable) c.taxAmount else 0.0,
+                            serviceCharge = if (split.billable) c.serviceCharge else 0.0,
+                            deliveryFee = if (split.billable) c.deliveryFee else 0.0,
+                            costTotal = if (split.billable) c.costTotal else 0.0,
+                            total = if (split.billable) c.total else 0.0,
+                            amountPaid = if (split.billable) receipt.amountPaid else 0.0,
+                            changeDue = if (split.billable) changeDue else 0.0,
+                            notes = if (splits.size > 1) "${c.notes} [Ref $orderNum]".trim() else c.notes,
+                            syncStatus = "PENDING",
+                            billable = split.billable,
+                            createdAtMillis = now,
+                        ),
+                    )
+                }
                 _lastReceipt.value = receipt
                 clearCart()
                 _toastMessage.value = "Guardado offline na fila de sincronização"
@@ -574,7 +721,7 @@ class RestaurantViewModel(
     }
 
     private suspend fun deductIngredientsForSale(lines: List<CartLine>, orderNum: String) {
-        val stockList = inventory.value
+        val stockList = filteredInventory.value
         if (stockList.isEmpty()) return
         val firstMatch = lines.firstOrNull { line ->
             stockList.any { it.name.contains("Frango", ignoreCase = true) && line.product.name.contains("Frango", ignoreCase = true) } ||
@@ -592,7 +739,7 @@ class RestaurantViewModel(
         if (_isSyncing.value) return
         viewModelScope.launch {
             _isSyncing.value = true
-            val res = repository.syncPendingOrders()
+            val res = repository.syncPendingOrders(currentUserId)
             _isSyncing.value = false
             val count = res.getOrDefault(0)
             _toastMessage.value = if (count > 0) "$count pedido(s) sincronizados!" else "Tudo sincronizado"
@@ -626,10 +773,11 @@ class RestaurantViewModel(
     fun simulateIncomingMarketplaceOrder() {
         val sampleDish = products.value.firstOrNull { it.marketplacePublished && it.available } ?: return
         viewModelScope.launch {
+            val cfg = pricingConfig.value
             val num = "MKT-${(2000..9999).random()}"
             val sub = sampleDish.price * 2
-            val tax = sub * 0.14
-            val fee = 1500.0
+            val tax = sub * (cfg.taxRate / 100.0)
+            val fee = cfg.deliveryFee
             repository.createOrderOnline(
                 OrderRecord(
                     orderNumber = num,
@@ -640,7 +788,7 @@ class RestaurantViewModel(
                     paymentMethod = "MULTICAIXA",
                     customerName = "Cliente PITAQUI App",
                     customerPhone = "+244 923 890 311",
-                    branchId = _activeBranchId.value,
+                    branchId = effectiveBranchId(),
                     cashierName = "PITAQUI Marketplace",
                     station = sampleDish.station,
                     priority = "HIGH",
@@ -663,7 +811,7 @@ class RestaurantViewModel(
     fun addTable(number: String, area: String, capacity: Long) {
         viewModelScope.launch {
             val res = repository.saveTable(
-                DiningTable(number = number, area = area, capacity = capacity, status = "AVAILABLE", branchId = _activeBranchId.value),
+                DiningTable(number = number, area = area, capacity = capacity, status = "AVAILABLE", branchId = effectiveBranchId()),
             )
             if (res.isSuccess) _toastMessage.value = "Mesa $number adicionada"
         }
@@ -734,7 +882,7 @@ class RestaurantViewModel(
                     maxQty = minQty * 4,
                     unitCost = unitCost,
                     supplierName = supplier,
-                    branchId = _activeBranchId.value,
+                    branchId = effectiveBranchId(),
                 ),
             )
             if (res.isSuccess) _toastMessage.value = "Ingrediente adicionado"
@@ -760,7 +908,7 @@ class RestaurantViewModel(
                     itemsSummary = "${String.format(Locale.US, "%.1f", orderQty)} ${item.unit} x ${item.name}",
                     totalAmount = total,
                     status = "DRAFT",
-                    branchId = _activeBranchId.value,
+                    branchId = effectiveBranchId(),
                 ),
             )
             if (res.isSuccess) _toastMessage.value = "Ordem rascunho $poNum criada"
@@ -796,7 +944,7 @@ class RestaurantViewModel(
     // --- Employees & Shifts ---
     fun addEmployee(name: String, role: String, phone: String) {
         viewModelScope.launch {
-            repository.addEmployee(Employee(name = name, role = role, phone = phone, branchId = _activeBranchId.value))
+            repository.addEmployee(Employee(name = name, role = role, phone = phone, branchId = effectiveBranchId()))
             _toastMessage.value = "Colaborador registado"
         }
     }
@@ -809,19 +957,22 @@ class RestaurantViewModel(
 
     fun openCashShift(cashierName: String, openingCash: Double) {
         viewModelScope.launch {
-            repository.openShift(cashierName, _activeBranchId.value, openingCash)
+            repository.openShift(cashierName, effectiveBranchId(), openingCash)
             _toastMessage.value = "Turno de caixa aberto"
         }
     }
 
     fun closeCashShift(shift: CashShift, declaredCash: Double, notes: String) {
-        val cashSales = orders.value
-            .filter { it.paymentMethod == "CASH" && it.paymentStatus == "PAID" }
-            .sumOf { it.total }
-        val expected = shift.openingCash + cashSales
+        val expected = calculateExpectedShiftCash(shift, orders.value)
         viewModelScope.launch {
             repository.closeShift(shift.id, expected, declaredCash, notes)
-            repository.logAudit(actorLabel(), _activeRole.value.name, "CLOSE_SHIFT", "SHIFT", "Declarado: $declaredCash / Esperado: $expected")
+            repository.logAudit(
+                actorLabel(),
+                _activeRole.value.name,
+                "CLOSE_SHIFT",
+                "SHIFT",
+                "Declarado: $declaredCash / Esperado: $expected (Branch=${shift.branchId})",
+            )
             _toastMessage.value = "Turno fechado e reconciliado"
         }
     }
@@ -829,14 +980,24 @@ class RestaurantViewModel(
     // --- Branches & Expenses ---
     fun addBranch(name: String, address: String, phone: String, hours: String) {
         viewModelScope.launch {
-            repository.addBranch(Branch(name = name, address = address, phone = phone, openingHours = hours))
+            val cfg = pricingConfig.value
+            repository.addBranch(
+                Branch(
+                    name = name,
+                    address = address,
+                    phone = phone,
+                    taxRate = cfg.taxRate,
+                    serviceChargeRate = cfg.serviceChargeRate,
+                    openingHours = hours,
+                ),
+            )
             _toastMessage.value = "Filial criada: $name"
         }
     }
 
     fun addExpense(title: String, category: String, amount: Double) {
         viewModelScope.launch {
-            repository.addExpense(Expense(title = title, category = category, amount = amount, branchId = _activeBranchId.value, recordedBy = actorLabel()))
+            repository.addExpense(Expense(title = title, category = category, amount = amount, branchId = effectiveBranchId(), recordedBy = actorLabel()))
             _toastMessage.value = "Despesa registada"
         }
     }
@@ -847,14 +1008,14 @@ class RestaurantViewModel(
         val langLabel = if (_language.value == AppLanguage.PT_AO) "Portuguese (Angola)" else "English"
         val curr = profile.value?.currency ?: "AOA"
         val fs = financialSummary.value
-        val lowStock = inventory.value.filter { it.currentQty <= it.minQty }
+        val lowStock = filteredInventory.value.filter { it.currentQty <= it.minQty }
             .joinToString("; ") { "${it.name}: ${it.currentQty}/${it.minQty} ${it.unit}" }
             .ifBlank { "None" }
         val prodMargins = products.value.take(12).joinToString("; ") { p ->
             val marginPct = if (p.price > 0) ((p.price - p.costPrice) / p.price * 100).toInt() else 0
             "${p.name} (${p.category}): price=${formatCurrency(p.price, curr)}, cost=${formatCurrency(p.costPrice, curr)}, margin=${marginPct}%"
         }.ifBlank { "No products yet" }
-        val recentOrdersText = orders.value.take(15).joinToString("; ") { o ->
+        val recentOrdersText = filteredOrders.value.take(15).joinToString("; ") { o ->
             "${o.orderNumber} [${o.orderType}/${o.status}/${o.paymentMethod}] total=${formatCurrency(o.total, curr)} items=${o.itemsSummary}"
         }.ifBlank { "No orders yet" }
         val branchesText = branches.value.joinToString("; ") { "${it.name} (${it.status})" }

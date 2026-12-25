@@ -54,6 +54,10 @@ service cloud.firestore {
              (!( 'plan' in data ) || (data.plan is string && data.plan in ['STARTER', 'PROFESSIONAL', 'ENTERPRISE'])) &&
              optBool(data, 'marketplaceEnabled') &&
              optBool(data, 'seeded') &&
+             optNumber(data, 'taxRate', 0) &&
+             optNumber(data, 'serviceChargeRate', 0) &&
+             optNumber(data, 'deliveryFee', 0) &&
+             optString(data, 'promoCodes', 400) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -121,6 +125,7 @@ service cloud.firestore {
              optNumber(data, 'changeDue', 0) &&
              optString(data, 'notes', 300) &&
              (!( 'syncState' in data ) || (data.syncState is string && data.syncState in ['SYNCED', 'OFFLINE_SYNCED'])) &&
+             optBool(data, 'billable') &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -263,13 +268,13 @@ service cloud.firestore {
         allow list: if isOwner(userId);
         allow create: if isOwner(userId) && isValidId(docId) &&
                          incoming().keys().hasAll(['userId', 'businessName', 'currency', 'language', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'businessName', 'nif', 'phone', 'address', 'currency', 'language', 'timezone', 'plan', 'marketplaceEnabled', 'seeded', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'businessName', 'nif', 'phone', 'address', 'currency', 'language', 'timezone', 'plan', 'marketplaceEnabled', 'seeded', 'taxRate', 'serviceChargeRate', 'deliveryFee', 'promoCodes', 'createdAt', 'updatedAt']) &&
                          isValidProfile(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(docId) &&
                          isValidProfile(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'nif', 'phone', 'address', 'currency', 'language', 'timezone', 'plan', 'marketplaceEnabled', 'seeded', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'nif', 'phone', 'address', 'currency', 'language', 'timezone', 'plan', 'marketplaceEnabled', 'seeded', 'taxRate', 'serviceChargeRate', 'deliveryFee', 'promoCodes', 'updatedAt']);
         allow delete: if false;
       }
 
@@ -308,7 +313,7 @@ service cloud.firestore {
         allow list: if isOwner(userId);
         allow create: if isOwner(userId) && isValidId(orderId) &&
                          incoming().keys().hasAll(['userId', 'orderNumber', 'orderType', 'status', 'paymentStatus', 'total', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'orderNumber', 'idempotencyKey', 'orderType', 'status', 'paymentStatus', 'paymentMethod', 'tableId', 'tableName', 'customerName', 'customerPhone', 'branchId', 'cashierName', 'station', 'priority', 'itemsSummary', 'itemCount', 'subtotal', 'discount', 'tax', 'serviceCharge', 'deliveryFee', 'costTotal', 'total', 'amountPaid', 'changeDue', 'notes', 'syncState', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'orderNumber', 'idempotencyKey', 'orderType', 'status', 'paymentStatus', 'paymentMethod', 'tableId', 'tableName', 'customerName', 'customerPhone', 'branchId', 'cashierName', 'station', 'priority', 'itemsSummary', 'itemCount', 'subtotal', 'discount', 'tax', 'serviceCharge', 'deliveryFee', 'costTotal', 'total', 'amountPaid', 'changeDue', 'notes', 'syncState', 'billable', 'createdAt', 'updatedAt']) &&
                          isValidOrder(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(orderId) &&
                          isValidOrder(incoming(), userId) &&

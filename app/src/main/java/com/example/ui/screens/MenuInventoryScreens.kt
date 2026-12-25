@@ -225,7 +225,7 @@ private fun AddProductDialog(
     onCreate: (Product) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Tradicionais") }
+    var category by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var cost by remember { mutableStateOf("") }
     var station by remember { mutableStateOf("MAIN") }
@@ -265,7 +265,7 @@ private fun AddProductDialog(
                             onCreate(
                                 Product(
                                     name = name.trim(),
-                                    category = category.trim().ifBlank { "Geral" },
+                                    category = category.trim(),
                                     price = price.replace(",", ".").toDoubleOrNull() ?: 0.0,
                                     costPrice = cost.replace(",", ".").toDoubleOrNull() ?: 0.0,
                                     station = station,
@@ -418,9 +418,10 @@ fun InventoryScreen(
     }
 
     adjustTarget?.let { item ->
-        var deltaText by remember { mutableStateOf("5") }
-        var reason by remember { mutableStateOf("Reposição / Contagem") }
+        var deltaText by remember { mutableStateOf("") }
+        var reason by remember { mutableStateOf("") }
         var type by remember { mutableStateOf("IN") }
+        val deltaMag = deltaText.replace(",", ".").toDoubleOrNull() ?: 0.0
         ResponsiveDialog(onDismissRequest = { adjustTarget = null }, maxWidth = 480.dp) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(item.name, style = MaterialTheme.typography.headlineMedium)
@@ -435,11 +436,11 @@ fun InventoryScreen(
                     TextButton(onClick = { adjustTarget = null }, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
                     Button(
                         onClick = {
-                            val mag = deltaText.replace(",", ".").toDoubleOrNull() ?: 0.0
-                            val signed = if (type == "IN") mag else -kotlin.math.abs(mag)
-                            onAdjustStock(item, signed, type, reason)
+                            val signed = if (type == "IN") deltaMag else -kotlin.math.abs(deltaMag)
+                            onAdjustStock(item, signed, type, reason.trim())
                             adjustTarget = null
                         },
+                        enabled = deltaMag > 0.0,
                         colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                         modifier = Modifier.weight(1f).height(48.dp),
                     ) { Text(tr(lang, "Aplicar", "Apply")) }
@@ -450,10 +451,10 @@ fun InventoryScreen(
 
     if (showAdd) {
         var name by remember { mutableStateOf("") }
-        var unit by remember { mutableStateOf("kg") }
-        var qty by remember { mutableStateOf("10") }
-        var min by remember { mutableStateOf("5") }
-        var cost by remember { mutableStateOf("1500") }
+        var unit by remember { mutableStateOf("") }
+        var qty by remember { mutableStateOf("") }
+        var min by remember { mutableStateOf("") }
+        var cost by remember { mutableStateOf("") }
         var supplier by remember { mutableStateOf("") }
         ResponsiveDialog(onDismissRequest = { showAdd = false }, maxWidth = 480.dp) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -462,7 +463,7 @@ fun InventoryScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = qty, onValueChange = { qty = it }, label = { Text("Qtd") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(value = min, onValueChange = { min = it }, label = { Text("Mín") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("Un") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("Un") }, placeholder = { Text("kg / L / un") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(value = cost, onValueChange = { cost = it }, label = { Text(tr(lang, "Custo Unitário", "Unit Cost")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = supplier, onValueChange = { supplier = it }, label = { Text(tr(lang, "Fornecedor", "Supplier")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -470,11 +471,20 @@ fun InventoryScreen(
                     TextButton(onClick = { showAdd = false }, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
                     Button(
                         onClick = {
-                            if (name.isNotBlank()) {
-                                onAddItem(name, "Geral", unit, qty.toDoubleOrNull() ?: 0.0, min.toDoubleOrNull() ?: 0.0, cost.toDoubleOrNull() ?: 0.0, supplier)
+                            if (name.isNotBlank() && unit.isNotBlank()) {
+                                onAddItem(
+                                    name.trim(),
+                                    "",
+                                    unit.trim(),
+                                    qty.replace(",", ".").toDoubleOrNull() ?: 0.0,
+                                    min.replace(",", ".").toDoubleOrNull() ?: 0.0,
+                                    cost.replace(",", ".").toDoubleOrNull() ?: 0.0,
+                                    supplier.trim(),
+                                )
                                 showAdd = false
                             }
                         },
+                        enabled = name.isNotBlank() && unit.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                         modifier = Modifier.weight(1f).height(48.dp),
                     ) { Text(tr(lang, "Guardar", "Save")) }
@@ -500,7 +510,11 @@ private fun InventoryItemCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${item.category} • ${item.supplierName} • ${tr(lang, "Validade", "Exp")}: ${item.expiryDate.ifBlank { "—" }}",
+                        listOfNotNull(
+                            item.category.takeIf { it.isNotBlank() },
+                            item.supplierName.takeIf { it.isNotBlank() },
+                            "${tr(lang, "Validade", "Exp")}: ${item.expiryDate.ifBlank { "—" }}",
+                        ).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

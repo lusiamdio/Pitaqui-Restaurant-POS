@@ -118,7 +118,6 @@ fun PosScreen(
     onRestoreSuspended: (String) -> Unit,
     onClearCart: () -> Unit,
     onCheckout: (String, Double) -> Unit,
-    onSeedDemo: () -> Unit,
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("ALL") }
@@ -297,11 +296,9 @@ fun PosScreen(
                             title = tr(lang, "Sem produtos no cardápio", "No menu products found"),
                             description = tr(
                                 lang,
-                                "Carregue o restaurante exemplo ou adicione produtos no módulo Cardápio.",
-                                "Load the sample restaurant or add dishes inside Menu Management.",
+                                "Adicione os seus pratos e bebidas no módulo Cardápio para iniciar vendas.",
+                                "Add your dishes and drinks inside Menu Management to start selling.",
                             ),
-                            actionLabel = if (products.isEmpty()) tr(lang, "Carregar Exemplo", "Load Sample") else null,
-                            onAction = if (products.isEmpty()) onSeedDemo else null,
                         )
                     }
                 } else {
@@ -700,16 +697,26 @@ private fun PosCartPanel(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(line.product.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                buildString {
-                                    append(line.sizeLabel)
-                                    if (line.modifiers.isNotEmpty()) append(" • ${line.modifiers.joinToString(", ")}")
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            val lineMeta = buildString {
+                                if (line.sizeLabel.isNotBlank()) append(line.sizeLabel)
+                                if (line.modifiers.isNotEmpty()) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append(line.modifiers.joinToString(", "))
+                                }
+                                if (line.note.isNotBlank()) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append(line.note)
+                                }
+                            }
+                            if (lineMeta.isNotBlank()) {
+                                Text(
+                                    lineMeta,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Text(
                                 formatCurrency(line.lineTotal, currencyCode),
                                 fontFamily = JetBrainsMonoFamily,
@@ -738,7 +745,7 @@ private fun PosCartPanel(
             OutlinedTextField(
                 value = promoText,
                 onValueChange = { promoText = it },
-                placeholder = { Text(promoHint.ifBlank { "PITAQUI10" }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(promoHint.ifBlank { tr(lang, "Código promo", "Promo code") }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Rounded.LocalOffer, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
@@ -884,11 +891,10 @@ private fun ProductModifierDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, Double, List<String>, String) -> Unit,
 ) {
-    var selectedSize by remember { mutableStateOf("Regular") }
-    var extraPrice by remember { mutableStateOf(0.0) }
-    val selectedMods = remember { mutableStateListOf<String>() }
+    var variantLabel by remember { mutableStateOf("") }
+    var extraPriceText by remember { mutableStateOf("") }
+    var modifiersText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    val extras = listOf("Molho Piri-Piri", "Funge Extra", "Banana-Pão", "Sem Cebola", "Bem Passado")
 
     ResponsiveDialog(onDismissRequest = onDismiss, maxWidth = 520.dp) {
         Column(
@@ -904,36 +910,27 @@ private fun ProductModifierDialog(
                 color = Gold500,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(tr(lang, "Tamanho", "Size"), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Regular" to 0.0, "Grande" to 1500.0, "Família" to 4500.0).forEach { (label, add) ->
-                    FilterChip(
-                        selected = selectedSize == label,
-                        onClick = { selectedSize = label; extraPrice = add },
-                        label = { Text(label) },
-                    )
-                }
-            }
-            Text(tr(lang, "Extras & Modificadores", "Extras & Modifiers"), style = MaterialTheme.typography.titleSmall)
-            extras.forEach { mod ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clickable {
-                            if (mod in selectedMods) selectedMods.remove(mod) else selectedMods.add(mod)
-                        },
-                ) {
-                    Checkbox(
-                        checked = mod in selectedMods,
-                        onCheckedChange = {
-                            if (it) selectedMods.add(mod) else selectedMods.remove(mod)
-                        },
-                    )
-                    Text(mod, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+            OutlinedTextField(
+                value = variantLabel,
+                onValueChange = { variantLabel = it },
+                label = { Text(tr(lang, "Tamanho / Variante (opcional)", "Size / Variant (optional)")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = extraPriceText,
+                onValueChange = { extraPriceText = it },
+                label = { Text(tr(lang, "Acréscimo de preço ($currencyCode, opcional)", "Extra price ($currencyCode, optional)")) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = modifiersText,
+                onValueChange = { modifiersText = it },
+                label = { Text(tr(lang, "Extras / Modificadores (separados por vírgula)", "Extras / Modifiers (comma-separated)")) },
+                modifier = Modifier.fillMaxWidth(),
+            )
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
@@ -943,7 +940,11 @@ private fun ProductModifierDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
                 Button(
-                    onClick = { onConfirm(selectedSize, extraPrice, selectedMods.toList(), note) },
+                    onClick = {
+                        val extraPrice = extraPriceText.replace(",", ".").toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                        val mods = modifiersText.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                        onConfirm(variantLabel.trim(), extraPrice, mods, note.trim())
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) { Text(tr(lang, "Adicionar", "Add Item")) }

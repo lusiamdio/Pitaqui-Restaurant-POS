@@ -94,8 +94,6 @@ fun DashboardScreen(
     financials: FinancialSummary,
     lang: AppLanguage,
     activeRole: StaffRole,
-    isSeeding: Boolean,
-    onSeedDemo: () -> Unit,
     onNavigatePos: () -> Unit,
     onNavigateKds: () -> Unit,
     onNavigateFloor: () -> Unit,
@@ -115,7 +113,7 @@ fun DashboardScreen(
     }
     val trendPoints = remember(orders) {
         if (orders.size >= 2) orders.take(10).reversed().map { it.total.toFloat() }
-        else listOf(12f, 19f, 15f, 28f, 24f, 35f)
+        else emptyList()
     }
 
     ResponsiveScreenBox(modifier = Modifier.background(MaterialTheme.colorScheme.background)) { windowClass, _ ->
@@ -183,7 +181,7 @@ fun DashboardScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = profile?.businessName ?: "Pitaqui Bistro",
+                                    text = profile?.businessName?.takeIf { it.isNotBlank() } ?: tr(lang, "Meu Restaurante", "My Restaurant"),
                                     style = if (isExpanded) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineLarge,
                                     color = Color.White,
                                     maxLines = 1,
@@ -207,118 +205,6 @@ fun DashboardScreen(
                                     Icon(Icons.Rounded.PointOfSale, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(tr(lang, "Abrir Terminal POS", "Launch POS"), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Starter Seed Prompt when workspace is fresh
-            if (orders.isEmpty() && tables.isEmpty()) {
-                item {
-                    ExecutiveCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("seed_demo_card"),
-                    ) {
-                        if (isTablet) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Amber100),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Rounded.RocketLaunch, contentDescription = null, tint = Amber700)
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        tr(lang, "Configuração rápida Angola", "Quick Angola Setup"),
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    Text(
-                                        tr(
-                                            lang,
-                                            "Carregue o menu angolano, mesas, stock, fornecedores e pedidos reais na sua base Firestore.",
-                                            "Load an Angolan menu, floor plan, inventory, suppliers, and live orders into Firestore.",
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Button(
-                                    onClick = onSeedDemo,
-                                    enabled = !isSeeding,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Navy900),
-                                    modifier = Modifier.height(48.dp).testTag("seed_demo_button"),
-                                ) {
-                                    if (isSeeding) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            color = Color.White,
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    }
-                                    Text(tr(lang, "Carregar Restaurante Exemplo", "Load Sample Restaurant"))
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Amber100),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Rounded.RocketLaunch, contentDescription = null, tint = Amber700)
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        tr(lang, "Configuração rápida Angola", "Quick Angola Setup"),
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    Text(
-                                        tr(
-                                            lang,
-                                            "Carregue o menu angolano, mesas, stock, fornecedores e pedidos reais na sua base Firestore.",
-                                            "Load an Angolan menu, floor plan, inventory, suppliers, and live orders into Firestore.",
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = onSeedDemo,
-                                        enabled = !isSeeding,
-                                        colors = ButtonDefaults.buttonColors(containerColor = Navy900),
-                                        modifier = Modifier.testTag("seed_demo_button"),
-                                    ) {
-                                        if (isSeeding) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                color = Color.White,
-                                                strokeWidth = 2.dp,
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                        }
-                                        Text(tr(lang, "Carregar Restaurante Exemplo", "Load Sample Restaurant"))
-                                    }
                                 }
                             }
                         }
@@ -539,12 +425,34 @@ private fun SalesTrendCard(
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
-            SparklineTrendChart(
-                values = trendPoints,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(150.dp),
-            )
+            if (trendPoints.size >= 2) {
+                SparklineTrendChart(
+                    values = trendPoints,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr(
+                            lang,
+                            "O gráfico será preenchido após pelo menos 2 pedidos reais.",
+                            "The trend chart will populate after at least 2 real orders.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

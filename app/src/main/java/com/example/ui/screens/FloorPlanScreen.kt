@@ -93,7 +93,7 @@ fun FloorPlanScreen(
     var showAddDialog by remember { mutableStateOf(false) }
 
     val areas = remember(tables) {
-        listOf("ALL") + tables.map { it.area }.distinct().sorted()
+        listOf("ALL") + tables.map { it.area }.filter { it.isNotBlank() }.distinct().sorted()
     }
     val filtered = remember(tables, selectedArea) {
         if (selectedArea == "ALL") tables else tables.filter { it.area == selectedArea }
@@ -401,7 +401,7 @@ private fun TableInspectorContent(
     onSetStatus: (String, String?, Long?) -> Unit,
     onTransfer: (DiningTable) -> Unit,
 ) {
-    var waiter by remember(table.id, table.waiterName) { mutableStateOf(table.waiterName.ifBlank { "Carlos M." }) }
+    var waiter by remember(table.id, table.waiterName) { mutableStateOf(table.waiterName) }
     var showTransferPicker by remember(table.id) { mutableStateOf(false) }
     val freeTables = allTables.filter { it.id != table.id && it.status == "AVAILABLE" }
 
@@ -420,7 +420,11 @@ private fun TableInspectorContent(
             Text("${tr(lang, "Mesa", "Table")} ${table.number}", style = MaterialTheme.typography.headlineMedium)
             StatusPill(table.status.replace("_", " "), table.status)
         }
-        Text("${table.area} • ${table.capacity} ${tr(lang, "lugares", "seats")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val tableMeta = listOfNotNull(
+            table.area.takeIf { it.isNotBlank() },
+            "${table.capacity} ${tr(lang, "lugares", "seats")}",
+        ).joinToString(" • ")
+        Text(tableMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (table.activeTotal > 0) {
             Text(formatCurrency(table.activeTotal, currencyCode), fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Navy900)
         }
@@ -498,8 +502,8 @@ private fun AddTableDialog(
     onCreate: (String, String, Long) -> Unit,
 ) {
     var number by remember { mutableStateOf("") }
-    var area by remember { mutableStateOf("Salão Principal") }
-    var capacity by remember { mutableStateOf("4") }
+    var area by remember { mutableStateOf("") }
+    var capacity by remember { mutableStateOf("") }
 
     ResponsiveDialog(onDismissRequest = onDismiss, maxWidth = 460.dp) {
         Column(
@@ -509,15 +513,17 @@ private fun AddTableDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(tr(lang, "Nova Mesa", "New Table"), style = MaterialTheme.typography.headlineMedium)
-            OutlinedTextField(value = number, onValueChange = { number = it }, label = { Text(tr(lang, "Número (ex: M09)", "Number (e.g. M09)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = number, onValueChange = { number = it }, label = { Text(tr(lang, "Número", "Table number")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = area, onValueChange = { area = it }, label = { Text(tr(lang, "Área", "Dining Area")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text(tr(lang, "Capacidade", "Capacity")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
                 Button(
                     onClick = {
-                        if (number.isNotBlank()) onCreate(number.trim(), area.trim().ifBlank { "Salão Principal" }, capacity.toLongOrNull() ?: 4L)
+                        val cap = capacity.toLongOrNull() ?: 0L
+                        if (number.isNotBlank() && cap > 0L) onCreate(number.trim(), area.trim(), cap)
                     },
+                    enabled = number.isNotBlank() && (capacity.toLongOrNull() ?: 0L) > 0L,
                     colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) { Text(tr(lang, "Guardar", "Save")) }

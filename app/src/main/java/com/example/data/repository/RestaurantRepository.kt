@@ -296,10 +296,10 @@ class RestaurantRepository(
                 val payload = cleanMap(
                     mapOf(
                         "userId" to uid,
-                        "businessName" to (displayName?.takeIf { it.isNotBlank() }?.let { "$it Restaurant" } ?: "Pitaqui Bistro"),
-                        "nif" to "5401289412",
-                        "phone" to "+244 923 000 111",
-                        "address" to "Luanda, Angola",
+                        "businessName" to displayName?.trim().orEmpty(),
+                        "nif" to "",
+                        "phone" to "",
+                        "address" to "",
                         "currency" to "AOA",
                         "language" to "pt-AO",
                         "timezone" to "Africa/Luanda",
@@ -309,7 +309,7 @@ class RestaurantRepository(
                         "taxRate" to 14.0,
                         "serviceChargeRate" to 5.0,
                         "deliveryFee" to 1500.0,
-                        "promoCodes" to "PITAQUI10:10,VIP15:15,LUANDA5:5",
+                        "promoCodes" to "",
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp(),
                     ),
@@ -1076,144 +1076,5 @@ class RestaurantRepository(
             Result.failure(e)
         }
     }
-
-    // --- On-Demand Real Firestore Starter Dataset (Angola Market) ---
-    suspend fun seedLuandaSampleRestaurant(uid: String): Result<Unit> {
-        return try {
-            val profileRef = userCol(uid, "settings").document("profile")
-            profileRef.update(
-                mapOf(
-                    "businessName" to "Pitaqui Luanda Bay",
-                    "nif" to "5417208934",
-                    "address" to "Av. Murtala Mohamed, Ilha de Luanda",
-                    "phone" to "+244 923 410 220",
-                    "seeded" to true,
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                ),
-            ).await()
-
-            // Branches
-            val b1 = userCol(uid, "branches").document("branch_ilha")
-            val b2 = userCol(uid, "branches").document("branch_talatona")
-            b1.set(cleanMap(mapOf("userId" to uid, "name" to "Ilha de Luanda (Sede)", "address" to "Av. Murtala Mohamed, 42", "phone" to "+244 923 410 220", "taxRate" to 14.0, "serviceChargeRate" to 5.0, "openingHours" to "08:00 - 23:30", "status" to "ACTIVE", "createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp()))).await()
-            b2.set(cleanMap(mapOf("userId" to uid, "name" to "Talatona Plaza", "address" to "Rua do Centro de Convenções, S8", "phone" to "+244 924 881 012", "taxRate" to 14.0, "serviceChargeRate" to 5.0, "openingHours" to "10:00 - 22:30", "status" to "ACTIVE", "createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp()))).await()
-
-            // Products (authentic Angolan & contemporary hospitality menu)
-            val sampleProducts = listOf(
-                Product(sku = "PTQ-001", name = "Muamba de Galinha", category = "Tradicionais", description = "Frango caseiro em molho de dendém, quiabos e funge de bombó", price = 9500.0, costPrice = 3800.0, station = "MAIN", favorite = true, imageKey = "moamba", recipeSummary = "Frango 300g, Dendém 40ml, Quiabo 120g, Funge 200g"),
-                Product(sku = "PTQ-002", name = "Mufete de Cacuso", category = "Tradicionais", description = "Peixe grelhado na brasa, banana-pão, mandioca e molho cebola", price = 11500.0, costPrice = 4900.0, station = "GRILL", favorite = true, imageKey = "moamba", recipeSummary = "Cacuso 400g, Banana-pão 150g, Mandioca 180g, Feijão de óleo"),
-                Product(sku = "PTQ-003", name = "Frango Grelhado Piri-Piri", category = "Grelhados", description = "Meio frango marinado em piri-piri fumado, batata rústica e salada", price = 8500.0, costPrice = 3100.0, station = "GRILL", favorite = true, imageKey = "grill", recipeSummary = "Frango 350g, Batata 180g, Piri-piri 20ml, Salada 90g"),
-                Product(sku = "PTQ-004", name = "Grelhada Mista Executive", category = "Grelhados", description = "Picanha, entrecosto e chouriço com legumes grelhados", price = 18500.0, costPrice = 7900.0, station = "GRILL", favorite = true, imageKey = "grill", recipeSummary = "Picanha 250g, Entrecosto 200g, Chouriço 100g"),
-                Product(sku = "PTQ-005", name = "Bitoque Luanda", category = "Grelhados", description = "Bife da vazia com ovo a cavalo, batata frita e arroz branco", price = 10500.0, costPrice = 4200.0, station = "GRILL", imageKey = "grill", recipeSummary = "Vazia 220g, Ovo 1un, Batata 150g, Arroz 120g"),
-                Product(sku = "PTQ-006", name = "Calulu de Peixe Seco", category = "Tradicionais", description = "Receita tradicional com quiabos, beringela e kizaca", price = 9800.0, costPrice = 4100.0, station = "MAIN", imageKey = "moamba", recipeSummary = "Peixe seco 200g, Kizaca 150g, Quiabo 100g"),
-                Product(sku = "PTQ-007", name = "Sumo de Múcua Fresh", category = "Bebidas", description = "Bebida artesanal refrescante de fruto de embondeiro", price = 2500.0, costPrice = 650.0, station = "DRINKS", favorite = true, imageKey = "drink", recipeSummary = "Polpa de múcua 80g, Açúcar 20g, Gelo"),
-                Product(sku = "PTQ-008", name = "Cocktail Maracujá & Gengibre", category = "Bebidas", description = "Cítricos tropicais, gengibre fresco e hortelã", price = 4200.0, costPrice = 1100.0, station = "DRINKS", favorite = true, imageKey = "drink", recipeSummary = "Maracujá 60ml, Gengibre 15g, Lima 1/2un"),
-                Product(sku = "PTQ-009", name = "Cerveja Cuca 33cl", category = "Bebidas", description = "Bem gelada servida em copo pré-arrefecido", price = 1500.0, costPrice = 550.0, station = "DRINKS", imageKey = "drink", recipeSummary = "Garrafa Cuca 330ml"),
-                Product(sku = "PTQ-010", name = "Mousse de Maracujá", category = "Sobremesas", description = "Sobremesa cremosa com redução de maracujá fresco", price = 3800.0, costPrice = 1200.0, station = "DESSERTS", imageKey = "drink", recipeSummary = "Maracujá 100g, Natas 80ml, Leite condensado 60ml"),
-            )
-            sampleProducts.forEach { saveProduct(it) }
-
-            // Tables
-            val tables = listOf(
-                DiningTable(number = "M01", area = "Salão Principal", capacity = 4L, status = "OCCUPIED", waiterName = "Carlos M.", activeTotal = 28000.0, guestCount = 3L, branchId = "branch_ilha"),
-                DiningTable(number = "M02", area = "Salão Principal", capacity = 2L, status = "AVAILABLE", branchId = "branch_ilha"),
-                DiningTable(number = "M03", area = "Salão Principal", capacity = 6L, status = "AWAITING_FOOD", waiterName = "Ana S.", activeTotal = 42500.0, guestCount = 5L, branchId = "branch_ilha"),
-                DiningTable(number = "M04", area = "Salão Principal", capacity = 4L, status = "AWAITING_PAYMENT", waiterName = "Carlos M.", activeTotal = 19500.0, guestCount = 2L, branchId = "branch_ilha"),
-                DiningTable(number = "T01", area = "Terraço Baía", capacity = 4L, status = "RESERVED", waiterName = "Mateus K.", guestCount = 4L, branchId = "branch_ilha"),
-                DiningTable(number = "T02", area = "Terraço Baía", capacity = 8L, status = "AVAILABLE", branchId = "branch_ilha"),
-                DiningTable(number = "B01", area = "Lounge Bar", capacity = 2L, status = "OCCUPIED", waiterName = "Helena R.", activeTotal = 8400.0, guestCount = 2L, branchId = "branch_ilha"),
-                DiningTable(number = "B02", area = "Lounge Bar", capacity = 4L, status = "AVAILABLE", branchId = "branch_ilha"),
-            )
-            tables.forEach { saveTable(it) }
-
-            // Inventory
-            val inventory = listOf(
-                InventoryItem(sku = "ING-01", name = "Peito de Frango Fresco", category = "Carnes", unit = "kg", currentQty = 6.5, minQty = 10.0, maxQty = 40.0, unitCost = 2900.0, expiryDate = "2026-12-28", supplierName = "Avícola Benguela", branchId = "branch_ilha"),
-                InventoryItem(sku = "ING-02", name = "Peixe Cacuso Fresco", category = "Pescado", unit = "kg", currentQty = 18.0, minQty = 8.0, maxQty = 30.0, unitCost = 3400.0, expiryDate = "2026-12-27", supplierName = "Mar & Costa Pescas", branchId = "branch_ilha"),
-                InventoryItem(sku = "ING-03", name = "Óleo de Dendém Puro", category = "Mercearia", unit = "L", currentQty = 4.0, minQty = 8.0, maxQty = 25.0, unitCost = 1800.0, expiryDate = "2027-06-15", supplierName = "Distribuidora Kwanza", branchId = "branch_ilha"),
-                InventoryItem(sku = "ING-04", name = "Picanha Maturada", category = "Carnes", unit = "kg", currentQty = 14.5, minQty = 6.0, maxQty = 25.0, unitCost = 8800.0, expiryDate = "2027-01-04", supplierName = "Carnes do Sul", branchId = "branch_ilha"),
-                InventoryItem(sku = "ING-05", name = "Polpa de Múcua", category = "Bar", unit = "kg", currentQty = 2.2, minQty = 5.0, maxQty = 15.0, unitCost = 1600.0, expiryDate = "2027-03-10", supplierName = "Sabores da Terra", branchId = "branch_ilha"),
-                InventoryItem(sku = "ING-06", name = "Farinha de Bombó (Funge)", category = "Mercearia", unit = "kg", currentQty = 26.0, minQty = 10.0, maxQty = 50.0, unitCost = 950.0, expiryDate = "2027-09-01", supplierName = "Distribuidora Kwanza", branchId = "branch_ilha"),
-            )
-            inventory.forEach { addInventoryItem(it) }
-
-            // Suppliers
-            addSupplier(Supplier(name = "Avícola Benguela", contactName = "Pedro Almeida", phone = "+244 923 111 222", email = "vendas@avicolabenguela.ao", category = "Aves & Ovos", balance = 145000.0))
-            addSupplier(Supplier(name = "Mar & Costa Pescas", contactName = "Rosa Neto", phone = "+244 924 555 888", email = "encomendas@marcosta.ao", category = "Peixe & Marisco", balance = 98000.0))
-            addSupplier(Supplier(name = "Distribuidora Kwanza", contactName = "António Silva", phone = "+244 921 774 330", email = "b2b@kwanza.ao", category = "Mercearia & Bebidas", balance = 0.0))
-
-            // Purchase Orders
-            createPurchaseOrder(PurchaseOrder(poNumber = "PO-2026-014", supplierName = "Avícola Benguela", itemsSummary = "Frango Fresco 25kg, Ovos 10 caixas", totalAmount = 94500.0, status = "APPROVED", branchId = "branch_ilha"))
-            createPurchaseOrder(PurchaseOrder(poNumber = "PO-2026-015", supplierName = "Distribuidora Kwanza", itemsSummary = "Óleo de Dendém 12L, Farinha de Bombó 30kg", totalAmount = 50100.0, status = "DRAFT", branchId = "branch_ilha"))
-
-            // Customers
-            addCustomer(Customer(name = "Isabel Fernandes", phone = "+244 923 440 120", email = "isabel.f@mail.ao", loyaltyPoints = 840L, lifetimeValue = 192500.0, ordersCount = 14L, segment = "VIP", favoriteItem = "Mufete de Cacuso"))
-            addCustomer(Customer(name = "João Paulo Mendes", phone = "+244 924 310 908", email = "jpmendes@mail.ao", loyaltyPoints = 410L, lifetimeValue = 98400.0, ordersCount = 8L, segment = "REGULAR", favoriteItem = "Grelhada Mista Executive"))
-            addCustomer(Customer(name = "Teresa Domingos", phone = "+244 912 662 405", loyaltyPoints = 120L, lifetimeValue = 28500.0, ordersCount = 2L, segment = "NEW", favoriteItem = "Muamba de Galinha"))
-
-            // Employees
-            addEmployee(Employee(name = "Carlos Mukendi", role = "WAITER", branchId = "branch_ilha", phone = "+244 923 200 101", clockedIn = true))
-            addEmployee(Employee(name = "Ana Soares", role = "CASHIER", branchId = "branch_ilha", phone = "+244 923 200 102", clockedIn = true))
-            addEmployee(Employee(name = "Chef Manuel Costa", role = "KITCHEN", branchId = "branch_ilha", phone = "+244 923 200 103", clockedIn = true))
-            addEmployee(Employee(name = "Marta Lopes", role = "INVENTORY", branchId = "branch_ilha", phone = "+244 923 200 104", clockedIn = false))
-            addEmployee(Employee(name = "David Ferreira", role = "ACCOUNTANT", branchId = "branch_talatona", phone = "+244 923 200 105", clockedIn = true))
-
-            // Open Cash Shift
-            openShift(cashierName = "Ana Soares", branchId = "branch_ilha", openingCash = 50000.0)
-
-            // Sample Historical & Active Orders (so Dashboard, KDS & AI immediately reflect real Firestore data)
-            createOrderOnline(
-                OrderRecord(
-                    orderNumber = "PTQ-1041", idempotencyKey = "seed_1041", orderType = "DINE_IN", status = "COMPLETED",
-                    paymentStatus = "PAID", paymentMethod = "MULTICAIXA", tableName = "M01", customerName = "Isabel Fernandes",
-                    branchId = "branch_ilha", cashierName = "Ana Soares", station = "GRILL", priority = "NORMAL",
-                    itemsSummary = "2x Mufete de Cacuso, 2x Sumo de Múcua Fresh", itemCount = 4L,
-                    subtotal = 28000.0, discount = 0.0, tax = 3920.0, serviceCharge = 1400.0, costTotal = 11100.0,
-                    total = 33320.0, amountPaid = 33320.0,
-                ),
-            )
-            createOrderOnline(
-                OrderRecord(
-                    orderNumber = "PTQ-1042", idempotencyKey = "seed_1042", orderType = "MARKETPLACE", status = "PREPARING",
-                    paymentStatus = "PAID", paymentMethod = "CARD", customerName = "João Paulo Mendes", customerPhone = "+244 924 310 908",
-                    branchId = "branch_ilha", cashierName = "PITAQUI Online", station = "MAIN", priority = "HIGH",
-                    itemsSummary = "2x Muamba de Galinha, 1x Mousse de Maracujá", itemCount = 3L,
-                    subtotal = 22800.0, discount = 0.0, tax = 3192.0, deliveryFee = 1500.0, costTotal = 8800.0,
-                    total = 27492.0, amountPaid = 27492.0, notes = "Sem picante extra",
-                ),
-            )
-            createOrderOnline(
-                OrderRecord(
-                    orderNumber = "PTQ-1043", idempotencyKey = "seed_1043", orderType = "DINE_IN", status = "NEW",
-                    paymentStatus = "PENDING", paymentMethod = "CASH", tableName = "M03",
-                    branchId = "branch_ilha", cashierName = "Ana Soares", station = "GRILL", priority = "RUSH",
-                    itemsSummary = "2x Grelhada Mista Executive, 3x Cerveja Cuca 33cl", itemCount = 5L,
-                    subtotal = 41500.0, discount = 0.0, tax = 5810.0, serviceCharge = 2075.0, costTotal = 17450.0,
-                    total = 49385.0, amountPaid = 0.0, notes = "Ponto médio nas picanhas",
-                ),
-            )
-            createOrderOnline(
-                OrderRecord(
-                    orderNumber = "PTQ-1044", idempotencyKey = "seed_1044", orderType = "TAKEAWAY", status = "READY",
-                    paymentStatus = "PAID", paymentMethod = "CASH", customerName = "Teresa Domingos",
-                    branchId = "branch_talatona", cashierName = "Ana Soares", station = "DRINKS", priority = "NORMAL",
-                    itemsSummary = "2x Frango Grelhado Piri-Piri, 2x Cocktail Maracujá & Gengibre", itemCount = 4L,
-                    subtotal = 25400.0, discount = 2540.0, tax = 3200.4, costTotal = 8400.0,
-                    total = 26060.4, amountPaid = 30000.0, changeDue = 3939.6,
-                ),
-            )
-
-            // Operating Expenses
-            addExpense(Expense(title = "Energia & Gerador Diesel", category = "Utilidades", amount = 38500.0, branchId = "branch_ilha", recordedBy = "David Ferreira"))
-            addExpense(Expense(title = "Gás Industrial Cozinha", category = "Operações", amount = 19000.0, branchId = "branch_ilha", recordedBy = "David Ferreira"))
-
-            logAudit("Proprietário", "OWNER", "SEED_WORKSPACE", "TENANT", "Configurado restaurante exemplo Pitaqui Luanda Bay")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "users/$uid/seed")
-            Result.failure(e)
-        }
-    }
 }
+

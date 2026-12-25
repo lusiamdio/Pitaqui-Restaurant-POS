@@ -316,16 +316,19 @@ fun SparklineTrendChart(
     lineColor: Color = Navy900,
     accentColor: Color = Gold500,
 ) {
-    val safeValues = if (values.size >= 2) values else listOf(0f, 1f, 0.6f, 1.2f, 0.9f)
+    if (values.size < 2) {
+        Box(modifier = modifier)
+        return
+    }
     Canvas(modifier = modifier) {
-        val maxVal = (safeValues.maxOrNull() ?: 1f).coerceAtLeast(1f)
+        val maxVal = (values.maxOrNull() ?: 1f).coerceAtLeast(1f)
         val w = size.width
         val h = size.height
-        val stepX = w / (safeValues.size - 1).coerceAtLeast(1)
+        val stepX = w / (values.size - 1).coerceAtLeast(1)
 
         val linePath = Path()
         val fillPath = Path()
-        safeValues.forEachIndexed { idx, v ->
+        values.forEachIndexed { idx, v ->
             val x = idx * stepX
             val y = h - ((v / maxVal) * (h * 0.82f)) - (h * 0.08f)
             if (idx == 0) {
@@ -336,7 +339,7 @@ fun SparklineTrendChart(
                 linePath.lineTo(x, y)
                 fillPath.lineTo(x, y)
             }
-            if (idx == safeValues.lastIndex) {
+            if (idx == values.lastIndex) {
                 fillPath.lineTo(x, h)
                 fillPath.close()
             }
@@ -352,7 +355,7 @@ fun SparklineTrendChart(
             color = lineColor,
             style = Stroke(width = 5f, cap = StrokeCap.Round),
         )
-        safeValues.forEachIndexed { idx, v ->
+        values.forEachIndexed { idx, v ->
             val x = idx * stepX
             val y = h - ((v / maxVal) * (h * 0.82f)) - (h * 0.08f)
             drawCircle(color = Color.White, radius = 8f, center = Offset(x, y))
@@ -455,11 +458,17 @@ fun ReceiptModalDialog(
                     style = MaterialTheme.typography.titleMedium,
                     color = Navy900,
                 )
-                Text(
-                    text = "NIF: ${receipt.nif} • ${receipt.branchName}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val receiptHeaderMeta = listOfNotNull(
+                    receipt.nif.takeIf { it.isNotBlank() && it != "—" }?.let { "NIF: $it" },
+                    receipt.branchName.takeIf { it.isNotBlank() },
+                ).joinToString(" • ")
+                if (receiptHeaderMeta.isNotBlank()) {
+                    Text(
+                        text = receiptHeaderMeta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     text = "${receipt.orderNumber} • ${receipt.timestampLabel}",
                     fontFamily = JetBrainsMonoFamily,

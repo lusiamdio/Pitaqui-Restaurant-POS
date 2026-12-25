@@ -193,7 +193,6 @@ private fun PitaquiAuthenticatedShell(
     val lang by vm.language.collectAsStateWithLifecycle()
     val activeRole by vm.activeRole.collectAsStateWithLifecycle()
     val isOnline by vm.isOnline.collectAsStateWithLifecycle()
-    val isSeeding by vm.isSeeding.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val branches by vm.branches.collectAsStateWithLifecycle()
     val activeBranchId by vm.activeBranchId.collectAsStateWithLifecycle()
@@ -534,6 +533,7 @@ private fun PitaquiAuthenticatedShell(
                             orders = orders,
                             expenses = expenses,
                             currencyCode = currency,
+                            taxRate = profile?.taxRate ?: com.example.core.DEFAULT_TAX_RATE,
                             lang = lang,
                             onAddExpense = vm::addExpense,
                         )
@@ -550,7 +550,6 @@ private fun PitaquiAuthenticatedShell(
                             lang = lang,
                             onToggleMarketplace = vm::toggleMarketplace,
                             onAddBranch = vm::addBranch,
-                            onSimulateMarketplaceOrder = vm::simulateIncomingMarketplaceOrder,
                         )
                         SubModule.ADMIN -> AdminSubscriptionsAuditScreen(
                             profile = profile,
@@ -570,8 +569,6 @@ private fun PitaquiAuthenticatedShell(
                                 financials = financials,
                                 lang = lang,
                                 activeRole = activeRole,
-                                isSeeding = isSeeding,
-                                onSeedDemo = vm::seedDemoRestaurant,
                                 onNavigatePos = { activeTab = MainTab.POS },
                                 onNavigateKds = { activeTab = MainTab.KDS },
                                 onNavigateFloor = { activeTab = MainTab.FLOOR },
@@ -596,7 +593,6 @@ private fun PitaquiAuthenticatedShell(
                                 onRestoreSuspended = vm::restoreSuspendedCart,
                                 onClearCart = vm::clearCart,
                                 onCheckout = vm::checkoutCart,
-                                onSeedDemo = vm::seedDemoRestaurant,
                             )
                             MainTab.FLOOR -> FloorPlanScreen(
                                 tables = tables,

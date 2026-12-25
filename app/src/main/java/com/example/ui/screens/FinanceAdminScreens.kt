@@ -63,10 +63,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.AppLanguage
 import com.example.core.DEFAULT_DELIVERY_FEE
-import com.example.core.DEFAULT_PROMO_CODES
 import com.example.core.DEFAULT_SERVICE_CHARGE_RATE
 import com.example.core.DEFAULT_TAX_RATE
 import com.example.core.formatCurrency
+import com.example.core.formatRateLabel
 import com.example.core.tr
 import com.example.data.model.AuditLog
 import com.example.data.model.Branch
@@ -93,6 +93,7 @@ fun FinanceReportsScreen(
     orders: List<OrderRecord>,
     expenses: List<Expense>,
     currencyCode: String,
+    taxRate: Double,
     lang: AppLanguage,
     onAddExpense: (String, String, Double) -> Unit,
 ) {
@@ -120,7 +121,7 @@ fun FinanceReportsScreen(
                         Text(tr(lang, "Finanças & BI", "Financial Management & BI"), style = MaterialTheme.typography.headlineMedium)
                         Text(tr(lang, "Distinção real entre vendas brutas, líquidas, CMV, despesas e lucro", "True breakdown of gross/net sales, COGS, expenses, and profit"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    item { PnlStatementCard(financials, currencyCode, lang) }
+                    item { PnlStatementCard(financials, currencyCode, taxRate, lang) }
                     if (paymentMap.isNotEmpty()) {
                         item {
                             ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
@@ -145,8 +146,18 @@ fun FinanceReportsScreen(
                             StatusPill("${expenses.size}", "slate")
                         }
                     }
-                    items(expenses, key = { it.id }) { e ->
-                        ExpenseRowCard(e, currencyCode)
+                    if (expenses.isEmpty()) {
+                        item {
+                            Text(
+                                tr(lang, "Sem despesas registadas ainda.", "No expenses recorded yet."),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        items(expenses, key = { it.id }) { e ->
+                            ExpenseRowCard(e, currencyCode)
+                        }
                     }
                 }
             }
@@ -159,7 +170,7 @@ fun FinanceReportsScreen(
                     Text(tr(lang, "Finanças & BI", "Financial Management & BI"), style = MaterialTheme.typography.headlineMedium)
                     Text(tr(lang, "Distinção real entre vendas brutas, líquidas, CMV, despesas e lucro", "True breakdown of gross/net sales, COGS, expenses, and profit"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                item { PnlStatementCard(financials, currencyCode, lang) }
+                item { PnlStatementCard(financials, currencyCode, taxRate, lang) }
                 if (paymentMap.isNotEmpty()) {
                     item {
                         ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
@@ -172,8 +183,18 @@ fun FinanceReportsScreen(
                     }
                 }
                 item { Text(tr(lang, "Despesas Registadas", "Recorded Expenses"), style = MaterialTheme.typography.titleLarge) }
-                items(expenses, key = { it.id }) { e ->
-                    ExpenseRowCard(e, currencyCode)
+                if (expenses.isEmpty()) {
+                    item {
+                        Text(
+                            tr(lang, "Sem despesas registadas ainda.", "No expenses recorded yet."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(expenses, key = { it.id }) { e ->
+                        ExpenseRowCard(e, currencyCode)
+                    }
                 }
             }
         }
@@ -190,7 +211,7 @@ fun FinanceReportsScreen(
 
     if (showAddExp) {
         var title by remember { mutableStateOf("") }
-        var cat by remember { mutableStateOf("Utilidades") }
+        var cat by remember { mutableStateOf("") }
         var amount by remember { mutableStateOf("") }
         ResponsiveDialog(onDismissRequest = { showAddExp = false }, maxWidth = 460.dp) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -200,7 +221,18 @@ fun FinanceReportsScreen(
                 OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text(tr(lang, "Valor ($currencyCode)", "Amount ($currencyCode)")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { showAddExp = false }, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
-                    Button(onClick = { if (title.isNotBlank()) { onAddExpense(title, cat, amount.toDoubleOrNull() ?: 0.0); showAddExp = false } }, colors = ButtonDefaults.buttonColors(containerColor = Navy900), modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Registar", "Save")) }
+                    Button(
+                        onClick = {
+                            val amt = amount.replace(",", ".").toDoubleOrNull() ?: 0.0
+                            if (title.isNotBlank() && amt > 0.0) {
+                                onAddExpense(title.trim(), cat.trim(), amt)
+                                showAddExp = false
+                            }
+                        },
+                        enabled = title.isNotBlank() && (amount.replace(",", ".").toDoubleOrNull() ?: 0.0) > 0.0,
+                        colors = ButtonDefaults.buttonColors(containerColor = Navy900),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text(tr(lang, "Registar", "Save")) }
                 }
             }
         }
@@ -208,7 +240,7 @@ fun FinanceReportsScreen(
 }
 
 @Composable
-private fun PnlStatementCard(financials: FinancialSummary, currencyCode: String, lang: AppLanguage) {
+private fun PnlStatementCard(financials: FinancialSummary, currencyCode: String, taxRate: Double, lang: AppLanguage) {
     ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FinanceRow(tr(lang, "Vendas Brutas", "Gross Sales"), formatCurrency(financials.grossSales, currencyCode), Navy900)
@@ -216,7 +248,11 @@ private fun PnlStatementCard(financials: FinancialSummary, currencyCode: String,
             FinanceRow(tr(lang, "Reembolsos", "Refunds"), "-${formatCurrency(financials.refunds, currencyCode)}", Crimson700)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             FinanceRow(tr(lang, "Vendas Líquidas", "Net Sales"), formatCurrency(financials.netSales, currencyCode), Navy900, bold = true)
-            FinanceRow(tr(lang, "IVA Recolhido (14%)", "IVA Tax Collected (14%)"), formatCurrency(financials.taxCollected, currencyCode), MaterialTheme.colorScheme.onSurfaceVariant)
+            FinanceRow(
+                "${tr(lang, "IVA Recolhido", "Tax Collected")} (${formatRateLabel(taxRate)})",
+                formatCurrency(financials.taxCollected, currencyCode),
+                MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             FinanceRow(tr(lang, "Custo Mercadorias (COGS)", "Cost of Goods Sold"), "-${formatCurrency(financials.cogs, currencyCode)}", Crimson700)
             FinanceRow(tr(lang, "Lucro Bruto", "Gross Profit"), formatCurrency(financials.grossProfit, currencyCode), Emerald700, bold = true)
             FinanceRow(tr(lang, "Despesas Operacionais", "Operating Expenses"), "-${formatCurrency(financials.expenses, currencyCode)}", Crimson700)
@@ -260,7 +296,6 @@ fun BranchesMarketplaceScreen(
     lang: AppLanguage,
     onToggleMarketplace: (Boolean) -> Unit,
     onAddBranch: (String, String, String, String) -> Unit,
-    onSimulateMarketplaceOrder: () -> Unit,
 ) {
     var showAddBranch by remember { mutableStateOf(false) }
     val mktOrders = remember(orders) { orders.count { it.orderType == "MARKETPLACE" } }
@@ -281,7 +316,7 @@ fun BranchesMarketplaceScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text(tr(lang, "Multi-Filiais & Marketplace", "Branches & Marketplace"), style = MaterialTheme.typography.headlineMedium)
-                    MarketplaceControlCard(profile, mktOrders, lang, onToggleMarketplace, onSimulateMarketplaceOrder)
+                    MarketplaceControlCard(profile, mktOrders, lang, onToggleMarketplace)
                 }
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 LazyColumn(
@@ -290,7 +325,17 @@ fun BranchesMarketplaceScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item { Text(tr(lang, "Filiais Configuradas", "Configured Branches"), style = MaterialTheme.typography.headlineMedium) }
-                    items(branches, key = { it.id }) { b -> BranchCard(b) }
+                    if (branches.isEmpty()) {
+                        item {
+                            Text(
+                                tr(lang, "Nenhuma filial configurada. Toque em + para adicionar a primeira.", "No branches configured yet. Tap + to add your first branch."),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        items(branches, key = { it.id }) { b -> BranchCard(b) }
+                    }
                 }
             }
         } else {
@@ -299,9 +344,19 @@ fun BranchesMarketplaceScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { Text(tr(lang, "Multi-Filiais & Marketplace", "Branches & Marketplace"), style = MaterialTheme.typography.headlineMedium) }
-                item { MarketplaceControlCard(profile, mktOrders, lang, onToggleMarketplace, onSimulateMarketplaceOrder) }
+                item { MarketplaceControlCard(profile, mktOrders, lang, onToggleMarketplace) }
                 item { Text(tr(lang, "Filiais Configuradas", "Configured Branches"), style = MaterialTheme.typography.titleLarge) }
-                items(branches, key = { it.id }) { b -> BranchCard(b) }
+                if (branches.isEmpty()) {
+                    item {
+                        Text(
+                            tr(lang, "Nenhuma filial configurada. Toque em + para adicionar a primeira.", "No branches configured yet. Tap + to add your first branch."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(branches, key = { it.id }) { b -> BranchCard(b) }
+                }
             }
         }
 
@@ -318,18 +373,28 @@ fun BranchesMarketplaceScreen(
     if (showAddBranch) {
         var name by remember { mutableStateOf("") }
         var addr by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("+244 ") }
-        var hours by remember { mutableStateOf("09:00 - 23:00") }
+        var phone by remember { mutableStateOf("") }
+        var hours by remember { mutableStateOf("") }
         ResponsiveDialog(onDismissRequest = { showAddBranch = false }, maxWidth = 480.dp) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr(lang, "Nova Filial", "New Branch"), style = MaterialTheme.typography.headlineMedium)
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr(lang, "Nome", "Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = addr, onValueChange = { addr = it }, label = { Text(tr(lang, "Morada", "Address")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr(lang, "Telefone", "Phone")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text(tr(lang, "Horário", "Hours")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr(lang, "Telefone", "Phone")) }, placeholder = { Text("+244 ...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text(tr(lang, "Horário", "Hours")) }, placeholder = { Text("09:00 - 22:00") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { showAddBranch = false }, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
-                    Button(onClick = { if (name.isNotBlank()) { onAddBranch(name, addr, phone, hours); showAddBranch = false } }, colors = ButtonDefaults.buttonColors(containerColor = Navy900), modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Criar", "Create")) }
+                    Button(
+                        onClick = {
+                            if (name.isNotBlank()) {
+                                onAddBranch(name.trim(), addr.trim(), phone.trim(), hours.trim())
+                                showAddBranch = false
+                            }
+                        },
+                        enabled = name.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Navy900),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text(tr(lang, "Criar", "Create")) }
                 }
             }
         }
@@ -342,10 +407,9 @@ private fun MarketplaceControlCard(
     mktOrders: Int,
     lang: AppLanguage,
     onToggleMarketplace: (Boolean) -> Unit,
-    onSimulateMarketplaceOrder: () -> Unit,
 ) {
     ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Storefront, contentDescription = null, tint = Gold500)
@@ -356,15 +420,15 @@ private fun MarketplaceControlCard(
                 }
                 Switch(checked = profile?.marketplaceEnabled ?: true, onCheckedChange = onToggleMarketplace)
             }
-            Button(
-                onClick = onSimulateMarketplaceOrder,
-                colors = ButtonDefaults.buttonColors(containerColor = Navy900),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) {
-                Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(tr(lang, "Receber Pedido Online de Teste", "Receive Test Marketplace Order"))
-            }
+            Text(
+                tr(
+                    lang,
+                    "Pedidos externos serão recebidos automaticamente quando a integração webhook do marketplace estiver configurada.",
+                    "External orders will appear here automatically once your marketplace webhook integration is connected.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -377,8 +441,14 @@ private fun BranchCard(b: Branch) {
                 Icon(Icons.Rounded.Business, contentDescription = null, tint = Navy900)
                 Column {
                     Text(b.name, style = MaterialTheme.typography.titleMedium)
-                    Text(b.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${b.openingHours} • IVA ${b.taxRate}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (b.address.isNotBlank()) {
+                        Text(b.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    val branchMeta = listOfNotNull(
+                        b.openingHours.takeIf { it.isNotBlank() },
+                        "IVA ${formatRateLabel(b.taxRate)}",
+                    ).joinToString(" • ")
+                    Text(branchMeta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             StatusPill(b.status, b.status)
@@ -493,15 +563,25 @@ fun AdminSubscriptionsAuditScreen(
                     Text(tr(lang, "Registo Imutável de Auditoria", "Immutable Audit Trail"), style = MaterialTheme.typography.titleLarge)
                 }
             }
-            items(auditLogs.take(24), key = { it.id }) { log ->
-                ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(log.action, fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Navy900, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            StatusPill(log.entity, "slate")
+            if (auditLogs.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        tr(lang, "Sem registos de auditoria ainda.", "No audit log entries yet."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                items(auditLogs.take(24), key = { it.id }) { log ->
+                    ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(log.action, fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Navy900, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                StatusPill(log.entity, "slate")
+                            }
+                            Text(log.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${log.actorName} (${log.role})", style = MaterialTheme.typography.labelMedium, color = Gold500)
                         }
-                        Text(log.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${log.actorName} (${log.role})", style = MaterialTheme.typography.labelMedium, color = Gold500)
                     }
                 }
             }
@@ -542,7 +622,7 @@ private fun BusinessSettingsCard(
     isExpanded: Boolean,
     onSave: (String, String, Double, Double, Double, String) -> Unit,
 ) {
-    var businessName by remember(profile?.businessName) { mutableStateOf(profile?.businessName ?: "Pitaqui Bistro") }
+    var businessName by remember(profile?.businessName) { mutableStateOf(profile?.businessName.orEmpty()) }
     var nif by remember(profile?.nif) { mutableStateOf(profile?.nif ?: "") }
     var taxRateText by remember(profile?.taxRate) {
         mutableStateOf((profile?.taxRate ?: DEFAULT_TAX_RATE).toString())
@@ -554,7 +634,7 @@ private fun BusinessSettingsCard(
         mutableStateOf((profile?.deliveryFee ?: DEFAULT_DELIVERY_FEE).toInt().toString())
     }
     var promoCodes by remember(profile?.promoCodes) {
-        mutableStateOf(profile?.promoCodes?.ifBlank { DEFAULT_PROMO_CODES } ?: DEFAULT_PROMO_CODES)
+        mutableStateOf(profile?.promoCodes.orEmpty())
     }
 
     ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
@@ -652,7 +732,7 @@ private fun BusinessSettingsCard(
                 value = promoCodes,
                 onValueChange = { promoCodes = it },
                 label = { Text(tr(lang, "Cupões (CODIGO:%, separados por vírgula)", "Promo Codes (CODE:%, comma-separated)")) },
-                placeholder = { Text(DEFAULT_PROMO_CODES) },
+                placeholder = { Text("CODE:10") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -661,7 +741,7 @@ private fun BusinessSettingsCard(
                     val tax = taxRateText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_TAX_RATE
                     val srv = serviceText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_SERVICE_CHARGE_RATE
                     val del = deliveryText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_DELIVERY_FEE
-                    onSave(businessName.trim().ifBlank { "Pitaqui Bistro" }, nif.trim(), tax, srv, del, promoCodes.trim())
+                    onSave(businessName.trim(), nif.trim(), tax, srv, del, promoCodes.trim())
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                 modifier = Modifier

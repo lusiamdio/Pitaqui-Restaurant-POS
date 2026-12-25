@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.AppLanguage
 import com.example.core.DEFAULT_DELIVERY_FEE
-import com.example.core.DEFAULT_PROMO_CODES
 import com.example.core.DEFAULT_SERVICE_CHARGE_RATE
 import com.example.core.DEFAULT_TAX_RATE
 import com.example.core.NetworkMonitor
@@ -142,9 +141,6 @@ class RestaurantViewModel(
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
-
-    private val _isSeeding = MutableStateFlow(false)
-    val isSeeding: StateFlow<Boolean> = _isSeeding.asStateFlow()
 
     private val _cart = MutableStateFlow(PosCartState())
     val cart: StateFlow<PosCartState> = _cart.asStateFlow()
@@ -363,7 +359,7 @@ class RestaurantViewModel(
         deliveryFee: Double,
         promoCodes: String,
     ) {
-        val cleanPromos = promoCodes.trim().ifBlank { DEFAULT_PROMO_CODES }
+        val cleanPromos = promoCodes.trim()
         viewModelScope.launch {
             val res = repository.updateProfileSettings(
                 businessName = businessName,
@@ -397,28 +393,10 @@ class RestaurantViewModel(
 
     private fun actorLabel(): String = userDisplayName?.takeIf { it.isNotBlank() } ?: "Gestor"
 
-    fun seedDemoRestaurant() {
-        if (_isSeeding.value) return
-        viewModelScope.launch {
-            _isSeeding.value = true
-            val res = repository.seedLuandaSampleRestaurant(currentUserId)
-            _isSeeding.value = false
-            if (res.isSuccess) {
-                _toastMessage.value = if (_language.value == AppLanguage.PT_AO) {
-                    "Restaurante exemplo Luanda Bay carregado!"
-                } else {
-                    "Sample restaurant Luanda Bay loaded!"
-                }
-            } else {
-                _errorBanner.value = res.exceptionOrNull()?.localizedMessage ?: "Erro ao carregar dados exemplo"
-            }
-        }
-    }
-
     // --- POS Cart Actions ---
     fun addToCart(
         product: Product,
-        sizeLabel: String = "Regular",
+        sizeLabel: String = "",
         extraPrice: Double = 0.0,
         modifiers: List<String> = emptyList(),
         note: String = "",
@@ -586,9 +564,9 @@ class RestaurantViewModel(
 
         val receipt = ReceiptData(
             orderNumber = orderNum,
-            businessName = profile.value?.businessName ?: "Pitaqui OS",
+            businessName = profile.value?.businessName?.ifBlank { "Pitaqui OS" } ?: "Pitaqui OS",
             nif = profile.value?.nif ?: "—",
-            branchName = activeBranch?.name ?: "Sede Principal",
+            branchName = activeBranch?.name.orEmpty(),
             cashierName = actorLabel(),
             orderType = c.orderType,
             tableName = c.selectedTableName,
@@ -662,8 +640,6 @@ class RestaurantViewModel(
                         val pts = loyaltyPointsForTotal(c.total)
                         repository.recordCustomerOrder(c.selectedCustomerId, c.total, pts)
                     }
-                    // Automatic simple recipe inventory deduction for tracked items
-                    deductIngredientsForSale(c.lines, orderNum)
                     val splitNote = if (splits.size > 1) " (${splits.size} estações KDS)" else ""
                     repository.logAudit(
                         actorLabel(),
@@ -720,21 +696,6 @@ class RestaurantViewModel(
         }
     }
 
-    private suspend fun deductIngredientsForSale(lines: List<CartLine>, orderNum: String) {
-        val stockList = filteredInventory.value
-        if (stockList.isEmpty()) return
-        val firstMatch = lines.firstOrNull { line ->
-            stockList.any { it.name.contains("Frango", ignoreCase = true) && line.product.name.contains("Frango", ignoreCase = true) } ||
-                stockList.any { it.name.contains("Cacuso", ignoreCase = true) && line.product.name.contains("Cacuso", ignoreCase = true) }
-        } ?: return
-        val ingredient = stockList.firstOrNull {
-            (firstMatch.product.name.contains("Frango", ignoreCase = true) && it.name.contains("Frango", ignoreCase = true)) ||
-                (firstMatch.product.name.contains("Cacuso", ignoreCase = true) && it.name.contains("Cacuso", ignoreCase = true))
-        } ?: return
-        val qtyDeduction = -0.25 * firstMatch.quantity
-        repository.adjustInventory(ingredient, qtyDeduction, "SALE_DEDUCTION", "Venda $orderNum", "Sistema Receita")
-    }
-
     fun syncOfflineQueue() {
         if (_isSyncing.value) return
         viewModelScope.launch {
@@ -767,43 +728,6 @@ class RestaurantViewModel(
                 repository.logAudit(actorLabel(), _activeRole.value.name, "REFUND_ORDER", "ORDER", "${order.orderNumber} reembolsado")
                 _toastMessage.value = "Pedido ${order.orderNumber} reembolsado"
             }
-        }
-    }
-
-    fun simulateIncomingMarketplaceOrder() {
-        val sampleDish = products.value.firstOrNull { it.marketplacePublished && it.available } ?: return
-        viewModelScope.launch {
-            val cfg = pricingConfig.value
-            val num = "MKT-${(2000..9999).random()}"
-            val sub = sampleDish.price * 2
-            val tax = sub * (cfg.taxRate / 100.0)
-            val fee = cfg.deliveryFee
-            repository.createOrderOnline(
-                OrderRecord(
-                    orderNumber = num,
-                    idempotencyKey = "mkt_${System.currentTimeMillis()}",
-                    orderType = "MARKETPLACE",
-                    status = "NEW",
-                    paymentStatus = "PAID",
-                    paymentMethod = "MULTICAIXA",
-                    customerName = "Cliente PITAQUI App",
-                    customerPhone = "+244 923 890 311",
-                    branchId = effectiveBranchId(),
-                    cashierName = "PITAQUI Marketplace",
-                    station = sampleDish.station,
-                    priority = "HIGH",
-                    itemsSummary = "2x ${sampleDish.name}",
-                    itemCount = 2L,
-                    subtotal = sub,
-                    tax = tax,
-                    deliveryFee = fee,
-                    costTotal = sampleDish.costPrice * 2,
-                    total = sub + tax + fee,
-                    amountPaid = sub + tax + fee,
-                    notes = "Pedido online recebido automaticamente",
-                ),
-            )
-            _toastMessage.value = "Novo pedido PITAQUI Marketplace: $num"
         }
     }
 
@@ -904,7 +828,7 @@ class RestaurantViewModel(
             val res = repository.createPurchaseOrder(
                 PurchaseOrder(
                     poNumber = poNum,
-                    supplierName = item.supplierName.ifBlank { "Fornecedor Geral" },
+                    supplierName = item.supplierName.ifBlank { "—" },
                     itemsSummary = "${String.format(Locale.US, "%.1f", orderQty)} ${item.unit} x ${item.name}",
                     totalAmount = total,
                     status = "DRAFT",
@@ -1022,7 +946,7 @@ class RestaurantViewModel(
 
         val fullPrompt = """
             Respond in $langLabel.
-            Restaurant: ${profile.value?.businessName ?: "Pitaqui Bistro"} | Currency: $curr | Branches: $branchesText
+            Restaurant: ${profile.value?.businessName?.ifBlank { "Unnamed Restaurant" } ?: "Unnamed Restaurant"} | Currency: $curr | Branches: $branchesText
             CONFIRMED FINANCIAL SNAPSHOT:
             - Gross Sales: ${formatCurrency(fs.grossSales, curr)}
             - Discounts: ${formatCurrency(fs.discounts, curr)}

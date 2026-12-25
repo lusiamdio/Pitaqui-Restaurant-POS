@@ -25,8 +25,12 @@ fun buildReceiptShareText(
     currencyCode: String,
     lang: AppLanguage,
 ): String = buildString {
-    appendLine(receipt.businessName.uppercase())
-    appendLine("NIF: ${receipt.nif} | ${receipt.branchName}")
+    appendLine(receipt.businessName.ifBlank { "Pitaqui OS" }.uppercase())
+    val headerMeta = listOfNotNull(
+        receipt.nif.takeIf { it.isNotBlank() && it != "—" }?.let { "NIF: $it" },
+        receipt.branchName.takeIf { it.isNotBlank() },
+    ).joinToString(" | ")
+    if (headerMeta.isNotBlank()) appendLine(headerMeta)
     appendLine("--------------------------------")
     appendLine("${tr(lang, "Fatura-Recibo", "Receipt")}: ${receipt.orderNumber}")
     appendLine("${tr(lang, "Data", "Date")}: ${receipt.timestampLabel}")
@@ -184,10 +188,16 @@ private class PitaquiReceiptPrintAdapter(
             val pad = 16f
             var y = 26f
 
-            canvas.drawText(receipt.businessName.take(28), cx, y, titlePaint)
+            canvas.drawText(receipt.businessName.ifBlank { "Pitaqui OS" }.take(28), cx, y, titlePaint)
             y += 14f
-            canvas.drawText("NIF: ${receipt.nif} | ${receipt.branchName.take(22)}", cx, y, centerPaint)
-            y += 12f
+            val headerMeta = listOfNotNull(
+                receipt.nif.takeIf { it.isNotBlank() && it != "—" }?.let { "NIF: $it" },
+                receipt.branchName.takeIf { it.isNotBlank() }?.take(22),
+            ).joinToString(" | ")
+            if (headerMeta.isNotBlank()) {
+                canvas.drawText(headerMeta, cx, y, centerPaint)
+                y += 12f
+            }
             canvas.drawText("${receipt.orderNumber}  ${receipt.timestampLabel}", cx, y, centerPaint)
             y += 12f
             if (receipt.offlineRecorded) {

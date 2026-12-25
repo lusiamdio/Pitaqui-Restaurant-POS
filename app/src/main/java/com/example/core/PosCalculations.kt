@@ -12,7 +12,7 @@ import kotlin.math.roundToLong
 const val DEFAULT_TAX_RATE = 14.0
 const val DEFAULT_SERVICE_CHARGE_RATE = 5.0
 const val DEFAULT_DELIVERY_FEE = 1500.0
-const val DEFAULT_PROMO_CODES = "PITAQUI10:10,VIP15:15,LUANDA5:5"
+const val DEFAULT_PROMO_CODES = ""
 
 data class PricingConfig(
     val taxRate: Double = DEFAULT_TAX_RATE,
@@ -32,7 +32,7 @@ data class PricingConfig(
                 ?: profile?.serviceChargeRate?.takeIf { it >= 0.0 }
                 ?: DEFAULT_SERVICE_CHARGE_RATE
             val baseDelivery = profile?.deliveryFee?.takeIf { it >= 0.0 } ?: DEFAULT_DELIVERY_FEE
-            val rawPromos = profile?.promoCodes?.takeIf { it.isNotBlank() } ?: DEFAULT_PROMO_CODES
+            val rawPromos = profile?.promoCodes.orEmpty()
             return PricingConfig(
                 taxRate = baseTax.coerceIn(0.0, 50.0),
                 serviceChargeRate = baseService.coerceIn(0.0, 30.0),

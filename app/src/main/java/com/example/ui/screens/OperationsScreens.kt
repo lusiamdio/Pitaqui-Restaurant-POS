@@ -133,8 +133,18 @@ fun SuppliersScreen(
                     item {
                         Text(tr(lang, "Ordens de Compra (PO)", "Purchase Orders"), style = MaterialTheme.typography.headlineMedium)
                     }
-                    items(purchaseOrders, key = { it.id }) { po ->
-                        PurchaseOrderCard(po, currencyCode, lang) { next -> onAdvancePO(po, next) }
+                    if (purchaseOrders.isEmpty()) {
+                        item {
+                            EmptyModuleState(
+                                icon = Icons.Rounded.LocalShipping,
+                                title = tr(lang, "Sem ordens de compra", "No purchase orders"),
+                                description = tr(lang, "As ordens de compra criadas a partir do inventário aparecerão aqui.", "Purchase orders drafted from inventory alerts will appear here."),
+                            )
+                        }
+                    } else {
+                        items(purchaseOrders, key = { it.id }) { po ->
+                            PurchaseOrderCard(po, currencyCode, lang) { next -> onAdvancePO(po, next) }
+                        }
                     }
                 }
             }
@@ -165,8 +175,18 @@ fun SuppliersScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(tr(lang, "Ordens de Compra (PO)", "Purchase Orders"), style = MaterialTheme.typography.titleLarge)
                 }
-                items(purchaseOrders, key = { it.id }) { po ->
-                    PurchaseOrderCard(po, currencyCode, lang) { next -> onAdvancePO(po, next) }
+                if (purchaseOrders.isEmpty()) {
+                    item {
+                        Text(
+                            tr(lang, "Sem ordens de compra registadas.", "No purchase orders recorded yet."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(purchaseOrders, key = { it.id }) { po ->
+                        PurchaseOrderCard(po, currencyCode, lang) { next -> onAdvancePO(po, next) }
+                    }
                 }
             }
         }
@@ -184,14 +204,14 @@ fun SuppliersScreen(
     if (showAdd) {
         var name by remember { mutableStateOf("") }
         var contact by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("+244 ") }
-        var category by remember { mutableStateOf("Mercearia") }
+        var phone by remember { mutableStateOf("") }
+        var category by remember { mutableStateOf("") }
         ResponsiveDialog(onDismissRequest = { showAdd = false }, maxWidth = 480.dp) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr(lang, "Novo Fornecedor", "New Supplier"), style = MaterialTheme.typography.headlineMedium)
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr(lang, "Empresa", "Company")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = contact, onValueChange = { contact = it }, label = { Text(tr(lang, "Contacto", "Contact")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr(lang, "Telefone", "Phone")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr(lang, "Telefone", "Phone")) }, placeholder = { Text("+244 ...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text(tr(lang, "Categoria", "Category")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { showAdd = false }, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
@@ -350,14 +370,14 @@ fun CustomersScreen(
 
     if (showAdd) {
         var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("+244 ") }
+        var phone by remember { mutableStateOf("") }
         var email by remember { mutableStateOf("") }
         var seg by remember { mutableStateOf("REGULAR") }
         ResponsiveDialog(onDismissRequest = { showAdd = false }, maxWidth = 480.dp) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr(lang, "Novo Cliente", "New Customer"), style = MaterialTheme.typography.headlineMedium)
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr(lang, "Nome", "Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr(lang, "Telefone", "Phone")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr(lang, "Telefone", "Phone")) }, placeholder = { Text("+244 ...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("NEW", "REGULAR", "VIP").forEach { s ->
@@ -504,13 +524,13 @@ fun EmployeesShiftsScreen(
 
     if (showAddEmp) {
         var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("+244 ") }
+        var phone by remember { mutableStateOf("") }
         var role by remember { mutableStateOf("CASHIER") }
         ResponsiveDialog(onDismissRequest = { showAddEmp = false }, maxWidth = 500.dp) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr(lang, "Novo Colaborador", "New Employee"), style = MaterialTheme.typography.headlineMedium)
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr(lang, "Nome", "Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr(lang, "Telefone", "Phone")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr(lang, "Telefone", "Phone")) }, placeholder = { Text("+244 ...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("GENERAL_MANAGER", "BRANCH_MANAGER", "CASHIER", "WAITER", "KITCHEN", "INVENTORY", "ACCOUNTANT").forEach { r ->
                         FilterChip(selected = role == r, onClick = { role = r }, label = { Text(r) })
@@ -525,8 +545,8 @@ fun EmployeesShiftsScreen(
     }
 
     if (showOpenShift) {
-        var cashier by remember { mutableStateOf("Ana Soares") }
-        var opening by remember { mutableStateOf("50000") }
+        var cashier by remember { mutableStateOf("") }
+        var opening by remember { mutableStateOf("") }
         ResponsiveDialog(onDismissRequest = { showOpenShift = false }, maxWidth = 460.dp) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr(lang, "Abrir Turno de Caixa", "Open Cash Shift"), style = MaterialTheme.typography.headlineMedium)
@@ -534,23 +554,50 @@ fun EmployeesShiftsScreen(
                 OutlinedTextField(value = opening, onValueChange = { opening = it }, label = { Text(tr(lang, "Fundo de Caixa ($currencyCode)", "Opening Cash ($currencyCode)")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { showOpenShift = false }, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
-                    Button(onClick = { onOpenShift(cashier, opening.toDoubleOrNull() ?: 0.0); showOpenShift = false }, colors = ButtonDefaults.buttonColors(containerColor = Navy900), modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Abrir", "Open")) }
+                    Button(
+                        onClick = {
+                            if (cashier.isNotBlank()) {
+                                onOpenShift(cashier.trim(), opening.replace(",", ".").toDoubleOrNull() ?: 0.0)
+                                showOpenShift = false
+                            }
+                        },
+                        enabled = cashier.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Navy900),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text(tr(lang, "Abrir", "Open")) }
                 }
             }
         }
     }
 
     closeShiftTarget?.let { shift ->
-        var declared by remember { mutableStateOf(String.format(java.util.Locale.US, "%.0f", shift.expectedCash)) }
+        var declared by remember { mutableStateOf("") }
         var notes by remember { mutableStateOf("") }
+        val declaredValue = declared.replace(",", ".").toDoubleOrNull()
         ResponsiveDialog(onDismissRequest = { closeShiftTarget = null }, maxWidth = 460.dp) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr(lang, "Fecho & Reconciliação", "Close & Reconcile"), style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "${tr(lang, "Esperado no sistema", "System expected")}: ${formatCurrency(shift.expectedCash, currencyCode)}",
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedTextField(value = declared, onValueChange = { declared = it }, label = { Text(tr(lang, "Valor Contado ($currencyCode)", "Declared Cash ($currencyCode)")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(tr(lang, "Notas / Justificação", "Notes")) }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { closeShiftTarget = null }, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
-                    Button(onClick = { onCloseShift(shift, declared.toDoubleOrNull() ?: 0.0, notes); closeShiftTarget = null }, colors = ButtonDefaults.buttonColors(containerColor = Navy900), modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Confirmar Fecho", "Confirm")) }
+                    Button(
+                        onClick = {
+                            if (declaredValue != null) {
+                                onCloseShift(shift, declaredValue, notes.trim())
+                                closeShiftTarget = null
+                            }
+                        },
+                        enabled = declaredValue != null,
+                        colors = ButtonDefaults.buttonColors(containerColor = Navy900),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text(tr(lang, "Confirmar Fecho", "Confirm")) }
                 }
             }
         }

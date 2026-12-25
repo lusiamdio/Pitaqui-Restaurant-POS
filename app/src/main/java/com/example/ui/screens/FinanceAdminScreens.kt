@@ -1,0 +1,520 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Business
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.core.AppLanguage
+import com.example.core.formatCurrency
+import com.example.core.tr
+import com.example.data.model.AuditLog
+import com.example.data.model.Branch
+import com.example.data.model.Expense
+import com.example.data.model.OrderRecord
+import com.example.data.model.RestaurantProfile
+import com.example.ui.components.ExecutiveCard
+import com.example.ui.components.HorizontalBarDistributionChart
+import com.example.ui.components.ResponsiveDialog
+import com.example.ui.components.ResponsiveScreenBox
+import com.example.ui.components.StatusPill
+import com.example.ui.components.horizontalPaddingFor
+import com.example.ui.components.windowClassForWidth
+import com.example.ui.theme.Crimson700
+import com.example.ui.theme.Emerald700
+import com.example.ui.theme.Gold500
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.Navy900
+import com.example.ui.viewmodel.FinancialSummary
+
+@Composable
+fun FinanceReportsScreen(
+    financials: FinancialSummary,
+    orders: List<OrderRecord>,
+    expenses: List<Expense>,
+    currencyCode: String,
+    lang: AppLanguage,
+    onAddExpense: (String, String, Double) -> Unit,
+) {
+    var showAddExp by remember { mutableStateOf(false) }
+    val paymentMap = remember(orders) {
+        orders.filter { it.paymentStatus != "REFUNDED" }
+            .groupBy { it.paymentMethod }
+            .map { (k, v) -> k to v.sumOf { it.total } }
+            .sortedByDescending { it.second }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val windowClass = windowClassForWidth(maxWidth)
+        val hPad = horizontalPaddingFor(windowClass)
+        val useSplit = windowClass.isExpanded
+
+        if (useSplit) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.weight(0.54f).fillMaxHeight(),
+                    contentPadding = PaddingValues(start = hPad, end = 16.dp, top = 20.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    item {
+                        Text(tr(lang, "Finanças & BI", "Financial Management & BI"), style = MaterialTheme.typography.headlineMedium)
+                        Text(tr(lang, "Distinção real entre vendas brutas, líquidas, CMV, despesas e lucro", "True breakdown of gross/net sales, COGS, expenses, and profit"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    item { PnlStatementCard(financials, currencyCode, lang) }
+                    if (paymentMap.isNotEmpty()) {
+                        item {
+                            ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(18.dp)) {
+                                    Text(tr(lang, "Distribuição por Pagamento", "Payment Method Breakdown"), style = MaterialTheme.typography.titleLarge)
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    HorizontalBarDistributionChart(paymentMap, currencyCode)
+                                }
+                            }
+                        }
+                    }
+                }
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                LazyColumn(
+                    modifier = Modifier.weight(0.46f).fillMaxHeight(),
+                    contentPadding = PaddingValues(start = 16.dp, end = hPad, top = 20.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr(lang, "Despesas Registadas", "Recorded Expenses"), style = MaterialTheme.typography.headlineMedium)
+                            StatusPill("${expenses.size}", "slate")
+                        }
+                    }
+                    items(expenses, key = { it.id }) { e ->
+                        ExpenseRowCard(e, currencyCode)
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = hPad, end = hPad, top = 16.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Text(tr(lang, "Finanças & BI", "Financial Management & BI"), style = MaterialTheme.typography.headlineMedium)
+                    Text(tr(lang, "Distinção real entre vendas brutas, líquidas, CMV, despesas e lucro", "True breakdown of gross/net sales, COGS, expenses, and profit"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                item { PnlStatementCard(financials, currencyCode, lang) }
+                if (paymentMap.isNotEmpty()) {
+                    item {
+                        ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(tr(lang, "Distribuição por Pagamento", "Payment Method Breakdown"), style = MaterialTheme.typography.titleLarge)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                HorizontalBarDistributionChart(paymentMap, currencyCode)
+                            }
+                        }
+                    }
+                }
+                item { Text(tr(lang, "Despesas Registadas", "Recorded Expenses"), style = MaterialTheme.typography.titleLarge) }
+                items(expenses, key = { it.id }) { e ->
+                    ExpenseRowCard(e, currencyCode)
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = { showAddExp = true },
+            containerColor = Navy900,
+            contentColor = Color.White,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp),
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "Add Expense")
+        }
+    }
+
+    if (showAddExp) {
+        var title by remember { mutableStateOf("") }
+        var cat by remember { mutableStateOf("Utilidades") }
+        var amount by remember { mutableStateOf("") }
+        ResponsiveDialog(onDismissRequest = { showAddExp = false }, maxWidth = 460.dp) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr(lang, "Nova Despesa", "New Expense"), style = MaterialTheme.typography.headlineMedium)
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(tr(lang, "Descrição", "Title")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = cat, onValueChange = { cat = it }, label = { Text(tr(lang, "Categoria", "Category")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text(tr(lang, "Valor ($currencyCode)", "Amount ($currencyCode)")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { showAddExp = false }, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
+                    Button(onClick = { if (title.isNotBlank()) { onAddExpense(title, cat, amount.toDoubleOrNull() ?: 0.0); showAddExp = false } }, colors = ButtonDefaults.buttonColors(containerColor = Navy900), modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Registar", "Save")) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PnlStatementCard(financials: FinancialSummary, currencyCode: String, lang: AppLanguage) {
+    ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FinanceRow(tr(lang, "Vendas Brutas", "Gross Sales"), formatCurrency(financials.grossSales, currencyCode), Navy900)
+            FinanceRow(tr(lang, "Descontos Concedidos", "Discounts"), "-${formatCurrency(financials.discounts, currencyCode)}", Crimson700)
+            FinanceRow(tr(lang, "Reembolsos", "Refunds"), "-${formatCurrency(financials.refunds, currencyCode)}", Crimson700)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            FinanceRow(tr(lang, "Vendas Líquidas", "Net Sales"), formatCurrency(financials.netSales, currencyCode), Navy900, bold = true)
+            FinanceRow(tr(lang, "IVA Recolhido (14%)", "IVA Tax Collected (14%)"), formatCurrency(financials.taxCollected, currencyCode), MaterialTheme.colorScheme.onSurfaceVariant)
+            FinanceRow(tr(lang, "Custo Mercadorias (COGS)", "Cost of Goods Sold"), "-${formatCurrency(financials.cogs, currencyCode)}", Crimson700)
+            FinanceRow(tr(lang, "Lucro Bruto", "Gross Profit"), formatCurrency(financials.grossProfit, currencyCode), Emerald700, bold = true)
+            FinanceRow(tr(lang, "Despesas Operacionais", "Operating Expenses"), "-${formatCurrency(financials.expenses, currencyCode)}", Crimson700)
+            HorizontalDivider(color = Navy900)
+            FinanceRow(
+                tr(lang, "Resultado Líquido", "Net Profit"),
+                formatCurrency(financials.netProfit, currencyCode),
+                if (financials.netProfit >= 0) Emerald700 else Crimson700,
+                bold = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpenseRowCard(e: Expense, currencyCode: String) {
+    ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${e.category} • ${e.recordedBy}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(formatCurrency(e.amount, currencyCode), fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold, color = Crimson700)
+        }
+    }
+}
+
+@Composable
+private fun FinanceRow(label: String, value: String, color: Color, bold: Boolean = false) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+        Text(value, fontFamily = JetBrainsMonoFamily, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold, color = color, fontSize = if (bold) 15.sp else 13.sp)
+    }
+}
+
+@Composable
+fun BranchesMarketplaceScreen(
+    profile: RestaurantProfile?,
+    branches: List<Branch>,
+    orders: List<OrderRecord>,
+    lang: AppLanguage,
+    onToggleMarketplace: (Boolean) -> Unit,
+    onAddBranch: (String, String, String, String) -> Unit,
+    onSimulateMarketplaceOrder: () -> Unit,
+) {
+    var showAddBranch by remember { mutableStateOf(false) }
+    val mktOrders = remember(orders) { orders.count { it.orderType == "MARKETPLACE" } }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val windowClass = windowClassForWidth(maxWidth)
+        val hPad = horizontalPaddingFor(windowClass)
+        val useSplit = windowClass.isExpanded
+
+        if (useSplit) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = hPad, end = 16.dp, top = 20.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(tr(lang, "Multi-Filiais & Marketplace", "Branches & Marketplace"), style = MaterialTheme.typography.headlineMedium)
+                    MarketplaceControlCard(profile, mktOrders, lang, onToggleMarketplace, onSimulateMarketplaceOrder)
+                }
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                LazyColumn(
+                    modifier = Modifier.weight(0.58f).fillMaxHeight(),
+                    contentPadding = PaddingValues(start = 16.dp, end = hPad, top = 20.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item { Text(tr(lang, "Filiais Configuradas", "Configured Branches"), style = MaterialTheme.typography.headlineMedium) }
+                    items(branches, key = { it.id }) { b -> BranchCard(b) }
+                }
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = hPad, end = hPad, top = 16.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item { Text(tr(lang, "Multi-Filiais & Marketplace", "Branches & Marketplace"), style = MaterialTheme.typography.headlineMedium) }
+                item { MarketplaceControlCard(profile, mktOrders, lang, onToggleMarketplace, onSimulateMarketplaceOrder) }
+                item { Text(tr(lang, "Filiais Configuradas", "Configured Branches"), style = MaterialTheme.typography.titleLarge) }
+                items(branches, key = { it.id }) { b -> BranchCard(b) }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = { showAddBranch = true },
+            containerColor = Navy900,
+            contentColor = Color.White,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp),
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "Add Branch")
+        }
+    }
+
+    if (showAddBranch) {
+        var name by remember { mutableStateOf("") }
+        var addr by remember { mutableStateOf("") }
+        var phone by remember { mutableStateOf("+244 ") }
+        var hours by remember { mutableStateOf("09:00 - 23:00") }
+        ResponsiveDialog(onDismissRequest = { showAddBranch = false }, maxWidth = 480.dp) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr(lang, "Nova Filial", "New Branch"), style = MaterialTheme.typography.headlineMedium)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr(lang, "Nome", "Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = addr, onValueChange = { addr = it }, label = { Text(tr(lang, "Morada", "Address")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr(lang, "Telefone", "Phone")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text(tr(lang, "Horário", "Hours")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { showAddBranch = false }, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
+                    Button(onClick = { if (name.isNotBlank()) { onAddBranch(name, addr, phone, hours); showAddBranch = false } }, colors = ButtonDefaults.buttonColors(containerColor = Navy900), modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Criar", "Create")) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarketplaceControlCard(
+    profile: RestaurantProfile?,
+    mktOrders: Int,
+    lang: AppLanguage,
+    onToggleMarketplace: (Boolean) -> Unit,
+    onSimulateMarketplaceOrder: () -> Unit,
+) {
+    ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Storefront, contentDescription = null, tint = Gold500)
+                    Column {
+                        Text("PITAQUI Marketplace", style = MaterialTheme.typography.titleLarge)
+                        Text("$mktOrders ${tr(lang, "pedidos online recebidos", "online orders received")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Switch(checked = profile?.marketplaceEnabled ?: true, onCheckedChange = onToggleMarketplace)
+            }
+            Button(
+                onClick = onSimulateMarketplaceOrder,
+                colors = ButtonDefaults.buttonColors(containerColor = Navy900),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+            ) {
+                Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(tr(lang, "Receber Pedido Online de Teste", "Receive Test Marketplace Order"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BranchCard(b: Branch) {
+    ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.Business, contentDescription = null, tint = Navy900)
+                Column {
+                    Text(b.name, style = MaterialTheme.typography.titleMedium)
+                    Text(b.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${b.openingHours} • IVA ${b.taxRate}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            StatusPill(b.status, b.status)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdminSubscriptionsAuditScreen(
+    profile: RestaurantProfile?,
+    auditLogs: List<AuditLog>,
+    lang: AppLanguage,
+    onChangePlan: (String) -> Unit,
+    onChangeCurrency: (String) -> Unit,
+) {
+    ResponsiveScreenBox(modifier = Modifier.background(MaterialTheme.colorScheme.background)) { windowClass, _ ->
+        val hPad = horizontalPaddingFor(windowClass)
+        val isExpanded = windowClass.isExpanded
+        val currentPlan = profile?.plan ?: "ENTERPRISE"
+        val plans = listOf(
+            Triple("STARTER", tr(lang, "POS básico • 1 filial • Relatórios essenciais", "Basic POS • 1 branch • Core reports"), "emerald"),
+            Triple("PROFESSIONAL", tr(lang, "POS completo • KDS • Inventário • CRM", "Complete POS • KDS • Inventory • CRM"), "indigo"),
+            Triple("ENTERPRISE", tr(lang, "Multi-filiais • BI & IA • API • Permissões RBAC", "Multi-branch • BI & AI • API • RBAC"), "amber"),
+        )
+
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = if (isExpanded) 340.dp else 400.dp),
+            contentPadding = PaddingValues(horizontal = hPad, vertical = if (windowClass.isTablet) 20.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = Gold500)
+                    Text(tr(lang, "Super Admin, Subscrições & Auditoria", "Super Admin, Plans & Audit"), style = MaterialTheme.typography.headlineMedium)
+                }
+            }
+
+            // Configurable Currency
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(tr(lang, "Moeda Ativa da Plataforma", "Active Currency"), style = MaterialTheme.typography.titleMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("AOA", "USD", "ZAR", "EUR").forEach { curr ->
+                                FilterChip(
+                                    selected = (profile?.currency ?: "AOA") == curr,
+                                    onClick = { onChangeCurrency(curr) },
+                                    label = { Text(curr) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // SaaS Packages (3-column pricing strip on tablet!)
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(tr(lang, "Pacotes SaaS Configuráveis", "Configurable SaaS Plans"), style = MaterialTheme.typography.titleLarge)
+            }
+            if (isExpanded) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        plans.forEach { (code, desc, tone) ->
+                            PlanCard(
+                                code = code,
+                                desc = desc,
+                                tone = tone,
+                                isActive = currentPlan == code,
+                                lang = lang,
+                                onSelect = { onChangePlan(code) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            } else {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        plans.forEach { (code, desc, tone) ->
+                            PlanCard(
+                                code = code,
+                                desc = desc,
+                                tone = tone,
+                                isActive = currentPlan == code,
+                                lang = lang,
+                                onSelect = { onChangePlan(code) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Audit Trail
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Security, contentDescription = null, tint = Navy900, modifier = Modifier.size(18.dp))
+                    Text(tr(lang, "Registo Imutável de Auditoria", "Immutable Audit Trail"), style = MaterialTheme.typography.titleLarge)
+                }
+            }
+            items(auditLogs.take(24), key = { it.id }) { log ->
+                ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(log.action, fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Navy900, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            StatusPill(log.entity, "slate")
+                        }
+                        Text(log.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${log.actorName} (${log.role})", style = MaterialTheme.typography.labelMedium, color = Gold500)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(
+    code: String,
+    desc: String,
+    tone: String,
+    isActive: Boolean,
+    lang: AppLanguage,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ExecutiveCard(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                StatusPill(code, tone)
+                if (isActive) StatusPill(tr(lang, "Ativo", "Active"), "emerald")
+            }
+            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!isActive) {
+                OutlinedButton(onClick = onSelect, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Text(tr(lang, "Selecionar", "Select"))
+                }
+            }
+        }
+    }
+}

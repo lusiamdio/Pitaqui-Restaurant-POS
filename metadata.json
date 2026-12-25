@@ -1,0 +1,6 @@
+{
+  "name": "Pitaqui OS",
+  "description": "Enterprise-grade Point of Sale and Restaurant Management System built for Angola and Southern Africa, featuring offline-first POS, KDS, floor plan, inventory, CRM, multi-branch analytics, and AI business assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

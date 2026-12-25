@@ -1,0 +1,344 @@
+{
+  "entities": {
+    "RestaurantProfile": {
+      "title": "RestaurantProfile",
+      "description": "Tenant-scoped restaurant profile and system settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "businessName": { "type": "string", "description": "Restaurant legal/display name." },
+        "nif": { "type": "string", "description": "Angolan Fiscal ID (NIF)." },
+        "phone": { "type": "string", "description": "Contact phone number." },
+        "address": { "type": "string", "description": "Primary address." },
+        "currency": { "type": "string", "enum": ["AOA", "USD", "ZAR", "EUR"] },
+        "language": { "type": "string", "enum": ["pt-AO", "en"] },
+        "timezone": { "type": "string", "description": "IANA timezone, default Africa/Luanda." },
+        "plan": { "type": "string", "enum": ["STARTER", "PROFESSIONAL", "ENTERPRISE"] },
+        "marketplaceEnabled": { "type": "boolean" },
+        "seeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "businessName", "currency", "language", "createdAt", "updatedAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Restaurant branch/location record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "taxRate": { "type": "number" },
+        "serviceChargeRate": { "type": "number" },
+        "openingHours": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "PAUSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "status", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Menu product/dish available for POS and Marketplace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sku": { "type": "string" },
+        "barcode": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "price": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "taxRate": { "type": "number" },
+        "station": { "type": "string", "enum": ["MAIN", "GRILL", "DRINKS", "BAKERY", "DESSERTS"] },
+        "available": { "type": "boolean" },
+        "favorite": { "type": "boolean" },
+        "stockTracked": { "type": "boolean" },
+        "marketplacePublished": { "type": "boolean" },
+        "imageKey": { "type": "string" },
+        "recipeSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "price", "station", "available", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "POS order and KDS ticket.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "orderType": { "type": "string", "enum": ["DINE_IN", "TAKEAWAY", "DELIVERY", "COLLECTION", "MARKETPLACE"] },
+        "status": { "type": "string", "enum": ["NEW", "ACCEPTED", "PREPARING", "READY", "SERVED", "COMPLETED", "CANCELLED"] },
+        "paymentStatus": { "type": "string", "enum": ["PENDING", "PAID", "PARTIAL", "REFUNDED"] },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "CARD", "TRANSFER", "MULTICAIXA", "SPLIT", "GIFT_CARD"] },
+        "tableId": { "type": "string" },
+        "tableName": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "branchId": { "type": "string" },
+        "cashierName": { "type": "string" },
+        "station": { "type": "string", "enum": ["MAIN", "GRILL", "DRINKS", "BAKERY", "DESSERTS"] },
+        "priority": { "type": "string", "enum": ["NORMAL", "HIGH", "RUSH"] },
+        "itemsSummary": { "type": "string" },
+        "itemCount": { "type": "integer" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "tax": { "type": "number" },
+        "serviceCharge": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "costTotal": { "type": "number" },
+        "total": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "changeDue": { "type": "number" },
+        "notes": { "type": "string" },
+        "syncState": { "type": "string", "enum": ["SYNCED", "OFFLINE_SYNCED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "orderNumber", "orderType", "status", "paymentStatus", "total", "createdAt", "updatedAt"]
+    },
+    "DiningTable": {
+      "title": "DiningTable",
+      "description": "Restaurant floor plan table.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "number": { "type": "string" },
+        "area": { "type": "string" },
+        "capacity": { "type": "integer" },
+        "status": { "type": "string", "enum": ["AVAILABLE", "OCCUPIED", "RESERVED", "AWAITING_FOOD", "AWAITING_PAYMENT"] },
+        "waiterName": { "type": "string" },
+        "activeOrderId": { "type": "string" },
+        "activeTotal": { "type": "number" },
+        "guestCount": { "type": "integer" },
+        "branchId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "number", "area", "capacity", "status", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Ingredient or finished stock item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sku": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "unit": { "type": "string" },
+        "currentQty": { "type": "number" },
+        "minQty": { "type": "number" },
+        "maxQty": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "expiryDate": { "type": "string" },
+        "supplierName": { "type": "string" },
+        "branchId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "unit", "currentQty", "minQty", "unitCost", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Auditable inventory stock movement record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemName": { "type": "string" },
+        "movementType": { "type": "string", "enum": ["IN", "OUT", "SALE_DEDUCTION", "WASTAGE", "ADJUSTMENT", "TRANSFER"] },
+        "qtyDelta": { "type": "number" },
+        "reason": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemName", "movementType", "qtyDelta", "createdAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Registered restaurant supplier.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "contactName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "category": { "type": "string" },
+        "balance": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "status", "createdAt", "updatedAt"]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "Procurement purchase order.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "poNumber": { "type": "string" },
+        "supplierName": { "type": "string" },
+        "itemsSummary": { "type": "string" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["DRAFT", "APPROVED", "ORDERED", "RECEIVED"] },
+        "branchId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "poNumber", "supplierName", "totalAmount", "status", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "CRM customer profile and loyalty record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "loyaltyPoints": { "type": "integer" },
+        "lifetimeValue": { "type": "number" },
+        "ordersCount": { "type": "integer" },
+        "segment": { "type": "string", "enum": ["VIP", "REGULAR", "NEW"] },
+        "favoriteItem": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "phone", "segment", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Staff profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER", "GENERAL_MANAGER", "BRANCH_MANAGER", "CASHIER", "WAITER", "KITCHEN", "INVENTORY", "ACCOUNTANT"] },
+        "branchId": { "type": "string" },
+        "phone": { "type": "string" },
+        "active": { "type": "boolean" },
+        "clockedIn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "role", "active", "createdAt", "updatedAt"]
+    },
+    "CashShift": {
+      "title": "CashShift",
+      "description": "Cashier shift opening/closing reconciliation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cashierName": { "type": "string" },
+        "branchId": { "type": "string" },
+        "openingCash": { "type": "number" },
+        "expectedCash": { "type": "number" },
+        "declaredCash": { "type": "number" },
+        "discrepancy": { "type": "number" },
+        "status": { "type": "string", "enum": ["OPEN", "CLOSED", "RECONCILED"] },
+        "notes": { "type": "string" },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cashierName", "openingCash", "status", "openedAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Operating expense record for gross/net profit reporting.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "branchId": { "type": "string" },
+        "recordedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "amount", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Security and operational audit log entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "role": { "type": "string" },
+        "action": { "type": "string" },
+        "entity": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "actorName", "action", "entity", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{docId}": {
+      "schema": { "$ref": "#/entities/RestaurantProfile" },
+      "description": "Per-tenant restaurant profile and configuration."
+    },
+    "/users/{userId}/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Restaurant branches owned by tenant."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Menu products catalog."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Orders, POS transactions, and KDS tickets."
+    },
+    "/users/{userId}/tables/{tableId}": {
+      "schema": { "$ref": "#/entities/DiningTable" },
+      "description": "Interactive floor plan tables."
+    },
+    "/users/{userId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Ingredients and stock inventory."
+    },
+    "/users/{userId}/stock_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Inventory movement ledger."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Registered suppliers."
+    },
+    "/users/{userId}/purchase_orders/{poId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Procurement purchase orders."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "CRM customers and loyalty."
+    },
+    "/users/{userId}/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Staff accounts and RBAC roles."
+    },
+    "/users/{userId}/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/CashShift" },
+      "description": "Cashier shift logs and reconciliation."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Operating expenses."
+    },
+    "/users/{userId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable security and action audit trail."
+    }
+  }
+}

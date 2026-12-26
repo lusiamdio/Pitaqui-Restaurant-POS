@@ -261,7 +261,7 @@ private fun AddProductDialog(
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) { Text(tr(lang, "Cancelar", "Cancel")) }
                 Button(
                     onClick = {
-                        if (name.isNotBlank()) {
+                        if (name.isNotBlank() && category.isNotBlank()) {
                             onCreate(
                                 Product(
                                     name = name.trim(),
@@ -275,6 +275,7 @@ private fun AddProductDialog(
                             )
                         }
                     },
+                    enabled = name.isNotBlank() && category.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) { Text(tr(lang, "Guardar", "Save")) }

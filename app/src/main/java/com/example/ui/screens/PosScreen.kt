@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.AppLanguage
+import com.example.core.AppMarket
 import com.example.core.formatCurrency
 import com.example.core.formatRateLabel
 import com.example.core.tr
@@ -109,6 +110,7 @@ fun PosScreen(
     currencyCode: String,
     lang: AppLanguage,
     isOnline: Boolean,
+    market: AppMarket = AppMarket.fromCurrency(currencyCode),
     onAddProduct: (Product, String, Double, List<String>, String) -> Unit,
     onUpdateQty: (String, Int) -> Unit,
     onSetOrderType: (String) -> Unit,
@@ -347,6 +349,7 @@ fun PosScreen(
                         currencyCode = currencyCode,
                         lang = lang,
                         isOnline = isOnline,
+                        market = market,
                         onUpdateQty = onUpdateQty,
                         onSetOrderType = onSetOrderType,
                         onApplyPromo = onApplyPromo,
@@ -423,6 +426,7 @@ fun PosScreen(
                     currencyCode = currencyCode,
                     lang = lang,
                     isOnline = isOnline,
+                    market = market,
                     onUpdateQty = onUpdateQty,
                     onSetOrderType = onSetOrderType,
                     onApplyPromo = onApplyPromo,
@@ -466,6 +470,7 @@ fun PosScreen(
             currencyCode = currencyCode,
             lang = lang,
             isOnline = isOnline,
+            market = market,
             onDismiss = { showCheckoutDialog = false },
             onConfirm = { method, amount ->
                 showCheckoutDialog = false
@@ -559,6 +564,7 @@ private fun PosCartPanel(
     currencyCode: String,
     lang: AppLanguage,
     isOnline: Boolean,
+    market: AppMarket = AppMarket.fromCurrency(currencyCode),
     onUpdateQty: (String, Int) -> Unit,
     onSetOrderType: (String) -> Unit,
     onApplyPromo: (String) -> Unit,
@@ -763,7 +769,7 @@ private fun PosCartPanel(
         if (cart.discountAmount > 0) {
             CartTotalLine("${tr(lang, "Desconto", "Discount")} (-${cart.discountPercent.toInt()}%)", "-${formatCurrency(cart.discountAmount, currencyCode)}")
         }
-        CartTotalLine("IVA (${formatRateLabel(cart.taxRate)})", formatCurrency(cart.taxAmount, currencyCode))
+        CartTotalLine("${market.taxLabel} (${formatRateLabel(cart.taxRate)})", formatCurrency(cart.taxAmount, currencyCode))
         if (cart.serviceCharge > 0) {
             CartTotalLine(
                 "${tr(lang, "Serviço", "Service")} (${formatRateLabel(cart.serviceChargeRate)})",
@@ -960,18 +966,22 @@ private fun PosCheckoutDialog(
     currencyCode: String,
     lang: AppLanguage,
     isOnline: Boolean,
+    market: AppMarket = AppMarket.fromCurrency(currencyCode),
     onDismiss: () -> Unit,
     onConfirm: (String, Double) -> Unit,
 ) {
-    var selectedMethod by remember { mutableStateOf("MULTICAIXA") }
+    var selectedMethod by remember(market) { mutableStateOf(market.defaultPaymentMethod) }
     var tenderedText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.0f", total)) }
-    val methods = listOf(
-        Triple("CASH", tr(lang, "Numerário", "Cash"), Icons.Rounded.Payments),
-        Triple("MULTICAIXA", "Multicaixa", Icons.Rounded.PhoneAndroid),
-        Triple("CARD", tr(lang, "Cartão", "Card"), Icons.Rounded.CreditCard),
-        Triple("TRANSFER", tr(lang, "Transf.", "Transfer"), Icons.Rounded.CreditCard),
-        Triple("SPLIT", tr(lang, "Dividido", "Split"), Icons.Rounded.Payments),
-    )
+    val methods = remember(market, lang) {
+        market.paymentMethods.map { pm ->
+            val icon = when (pm.code) {
+                "CASH", "SPLIT" -> Icons.Rounded.Payments
+                "MULTICAIXA", "MPESA", "EMOLA", "SNAPSCAN" -> Icons.Rounded.PhoneAndroid
+                else -> Icons.Rounded.CreditCard
+            }
+            Triple(pm.code, pm.label(lang), icon)
+        }
+    }
     val tendered = tenderedText.replace(",", ".").toDoubleOrNull() ?: total
     val change = (tendered - total).coerceAtLeast(0.0)
 

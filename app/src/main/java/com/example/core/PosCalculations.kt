@@ -139,11 +139,12 @@ fun calculateExpectedShiftCash(shift: CashShift, orders: List<OrderRecord>): Dou
 }
 
 /**
- * Awards 1 loyalty point per 1,000 currency units spent (minimum 1 point for positive orders).
+ * Awards 1 loyalty point per market unit spent (1,000 AOA, 20 ZAR, or 100 MZN; minimum 1 point for positive orders).
  */
-fun loyaltyPointsForTotal(total: Double): Long {
+fun loyaltyPointsForTotal(total: Double, currencyCode: String = "AOA"): Long {
     if (total <= 0.0) return 0L
-    return max(1L, (total / 1000.0).roundToLong())
+    val unit = AppMarket.fromCurrency(currencyCode).loyaltyUnitAmount.coerceAtLeast(1.0)
+    return max(1L, (total / unit).roundToLong())
 }
 
 fun formatRateLabel(rate: Double): String =

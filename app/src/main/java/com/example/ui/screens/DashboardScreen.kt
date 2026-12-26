@@ -188,8 +188,9 @@ fun DashboardScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
+                                val dashMarket = com.example.core.AppMarket.resolve(profile?.countryCode, profile?.currency, profile?.timezone)
                                 Text(
-                                    text = "${branches.size} ${tr(lang, "filiais ativas", "active branches")} • ${tr(lang, "NIF", "Tax ID")}: ${profile?.nif?.ifBlank { "—" } ?: "—"} • $currency",
+                                    text = "${branches.size} ${tr(lang, "filiais ativas", "active branches")} • ${dashMarket.taxIdLabel(lang)}: ${profile?.nif?.ifBlank { "—" } ?: "—"} • ${dashMarket.displayName(lang)} ($currency)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFCBD5E1),
                                 )
@@ -471,7 +472,7 @@ private fun PaymentBreakdownCard(
             )
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalBarDistributionChart(
-                items = paymentBreakdown,
+                items = paymentBreakdown.map { (code, value) -> com.example.core.formatPaymentMethodLabel(code, lang) to value },
                 currencyCode = currency,
             )
         }

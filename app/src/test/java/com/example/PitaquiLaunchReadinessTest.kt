@@ -260,4 +260,87 @@ class PitaquiLaunchReadinessTest {
         assertTrue(text.contains("Isabel Fernandes"))
         assertTrue(text.contains("OFFLINE"))
     }
+
+    @Test
+    fun markets_angolaSouthAfricaMozambique_formatCurrencyTaxLoyaltyAndReceiptsCorrectly() {
+        val ao = com.example.core.AppMarket.fromCode("AO")
+        val za = com.example.core.AppMarket.fromCode("ZA")
+        val mz = com.example.core.AppMarket.fromCode("MZ")
+
+        assertEquals("AOA", ao.defaultCurrency)
+        assertEquals(14.0, ao.defaultTaxRate, 0.001)
+        assertEquals("NIF", ao.taxIdLabel(AppLanguage.PT_AO))
+        assertTrue(ao.paymentMethods.any { it.code == "MULTICAIXA" })
+
+        assertEquals("ZAR", za.defaultCurrency)
+        assertEquals(15.0, za.defaultTaxRate, 0.001)
+        assertEquals("VAT", za.taxLabel)
+        assertEquals("VAT No.", za.taxIdLabel(AppLanguage.EN))
+        assertEquals("Africa/Johannesburg", za.defaultTimezone)
+        assertTrue(za.paymentMethods.any { it.code == "SNAPSCAN" })
+        assertTrue(za.paymentMethods.any { it.code == "EFT" })
+
+        assertEquals("MZN", mz.defaultCurrency)
+        assertEquals(16.0, mz.defaultTaxRate, 0.001)
+        assertEquals("IVA", mz.taxLabel)
+        assertEquals("NUIT", mz.taxIdLabel(AppLanguage.PT_MZ))
+        assertEquals("Africa/Maputo", mz.defaultTimezone)
+        assertTrue(mz.paymentMethods.any { it.code == "MPESA" })
+        assertTrue(mz.paymentMethods.any { it.code == "EMOLA" })
+
+        assertEquals("R 1,250.50", com.example.core.formatCurrency(1250.5, "ZAR"))
+        assertEquals("1 250,50 MT", com.example.core.formatCurrency(1250.5, "MZN"))
+        assertEquals("1 250,50 Kz", com.example.core.formatCurrency(1250.5, "AOA"))
+
+        assertEquals(10L, loyaltyPointsForTotal(200.0, "ZAR"))
+        assertEquals(10L, loyaltyPointsForTotal(1000.0, "MZN"))
+        assertEquals(10L, loyaltyPointsForTotal(10000.0, "AOA"))
+
+        val zaReceipt = ReceiptData(
+            orderNumber = "PTQ-2001",
+            businessName = "Cape Grill",
+            nif = "4123456789",
+            branchName = "V&A Waterfront",
+            cashierName = "Thabo",
+            orderType = "DINE_IN",
+            tableName = "T04",
+            itemsSummary = "1x Boerewors",
+            subtotal = 200.0,
+            discount = 0.0,
+            tax = 30.0,
+            serviceCharge = 20.0,
+            deliveryFee = 0.0,
+            total = 250.0,
+            paymentMethod = "SNAPSCAN",
+            amountPaid = 250.0,
+            changeDue = 0.0,
+            offlineRecorded = false,
+            timestampLabel = "26/12/2026 15:40",
+            taxRatePercent = 15.0,
+            serviceChargeRatePercent = 10.0,
+            countryCode = "ZA",
+            taxLabel = "VAT",
+            taxIdLabel = "VAT No.",
+        )
+        val zaText = buildReceiptShareText(zaReceipt, "ZAR", AppLanguage.EN)
+        assertTrue(zaText.contains("VAT No.: 4123456789"))
+        assertTrue(zaText.contains("VAT (15%)"))
+        assertTrue(zaText.contains("SnapScan"))
+        assertTrue(zaText.contains("R 250.00"))
+
+        val mzReceipt = zaReceipt.copy(
+            businessName = "Maputo Mar",
+            taxRatePercent = 16.0,
+            paymentMethod = "MPESA",
+            countryCode = "MZ",
+            taxLabel = "IVA",
+            taxIdLabel = "NUIT",
+        )
+        val mzText = buildReceiptShareText(mzReceipt, "MZN", AppLanguage.PT_MZ)
+        assertTrue(mzText.contains("NUIT: 4123456789"))
+        assertTrue(mzText.contains("IVA (16%)"))
+        assertTrue(mzText.contains("M-Pesa"))
+        assertTrue(mzText.contains("250,00 MT"))
+    }
 }
+

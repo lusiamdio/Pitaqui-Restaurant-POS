@@ -95,6 +95,7 @@ fun FinanceReportsScreen(
     currencyCode: String,
     taxRate: Double,
     lang: AppLanguage,
+    taxLabel: String = com.example.core.AppMarket.fromCurrency(currencyCode).taxLabel,
     onAddExpense: (String, String, Double) -> Unit,
 ) {
     var showAddExp by remember { mutableStateOf(false) }
@@ -121,14 +122,17 @@ fun FinanceReportsScreen(
                         Text(tr(lang, "Finanças & BI", "Financial Management & BI"), style = MaterialTheme.typography.headlineMedium)
                         Text(tr(lang, "Distinção real entre vendas brutas, líquidas, CMV, despesas e lucro", "True breakdown of gross/net sales, COGS, expenses, and profit"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    item { PnlStatementCard(financials, currencyCode, taxRate, lang) }
+                    item { PnlStatementCard(financials, currencyCode, taxRate, taxLabel, lang) }
                     if (paymentMap.isNotEmpty()) {
                         item {
                             ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(18.dp)) {
                                     Text(tr(lang, "Distribuição por Pagamento", "Payment Method Breakdown"), style = MaterialTheme.typography.titleLarge)
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    HorizontalBarDistributionChart(paymentMap, currencyCode)
+                                    HorizontalBarDistributionChart(
+                                        paymentMap.map { (code, value) -> com.example.core.formatPaymentMethodLabel(code, lang) to value },
+                                        currencyCode,
+                                    )
                                 }
                             }
                         }
@@ -170,14 +174,17 @@ fun FinanceReportsScreen(
                     Text(tr(lang, "Finanças & BI", "Financial Management & BI"), style = MaterialTheme.typography.headlineMedium)
                     Text(tr(lang, "Distinção real entre vendas brutas, líquidas, CMV, despesas e lucro", "True breakdown of gross/net sales, COGS, expenses, and profit"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                item { PnlStatementCard(financials, currencyCode, taxRate, lang) }
+                item { PnlStatementCard(financials, currencyCode, taxRate, taxLabel, lang) }
                 if (paymentMap.isNotEmpty()) {
                     item {
                         ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Text(tr(lang, "Distribuição por Pagamento", "Payment Method Breakdown"), style = MaterialTheme.typography.titleLarge)
                                 Spacer(modifier = Modifier.height(10.dp))
-                                HorizontalBarDistributionChart(paymentMap, currencyCode)
+                                HorizontalBarDistributionChart(
+                                    paymentMap.map { (code, value) -> com.example.core.formatPaymentMethodLabel(code, lang) to value },
+                                    currencyCode,
+                                )
                             }
                         }
                     }
@@ -224,12 +231,12 @@ fun FinanceReportsScreen(
                     Button(
                         onClick = {
                             val amt = amount.replace(",", ".").toDoubleOrNull() ?: 0.0
-                            if (title.isNotBlank() && amt > 0.0) {
+                            if (title.isNotBlank() && cat.isNotBlank() && amt > 0.0) {
                                 onAddExpense(title.trim(), cat.trim(), amt)
                                 showAddExp = false
                             }
                         },
-                        enabled = title.isNotBlank() && (amount.replace(",", ".").toDoubleOrNull() ?: 0.0) > 0.0,
+                        enabled = title.isNotBlank() && cat.isNotBlank() && (amount.replace(",", ".").toDoubleOrNull() ?: 0.0) > 0.0,
                         colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                         modifier = Modifier.weight(1f).height(48.dp),
                     ) { Text(tr(lang, "Registar", "Save")) }
@@ -240,7 +247,7 @@ fun FinanceReportsScreen(
 }
 
 @Composable
-private fun PnlStatementCard(financials: FinancialSummary, currencyCode: String, taxRate: Double, lang: AppLanguage) {
+private fun PnlStatementCard(financials: FinancialSummary, currencyCode: String, taxRate: Double, taxLabel: String, lang: AppLanguage) {
     ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FinanceRow(tr(lang, "Vendas Brutas", "Gross Sales"), formatCurrency(financials.grossSales, currencyCode), Navy900)
@@ -249,7 +256,7 @@ private fun PnlStatementCard(financials: FinancialSummary, currencyCode: String,
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             FinanceRow(tr(lang, "Vendas Líquidas", "Net Sales"), formatCurrency(financials.netSales, currencyCode), Navy900, bold = true)
             FinanceRow(
-                "${tr(lang, "IVA Recolhido", "Tax Collected")} (${formatRateLabel(taxRate)})",
+                "$taxLabel ${tr(lang, "Recolhido", "Collected")} (${formatRateLabel(taxRate)})",
                 formatCurrency(financials.taxCollected, currencyCode),
                 MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -334,7 +341,7 @@ fun BranchesMarketplaceScreen(
                             )
                         }
                     } else {
-                        items(branches, key = { it.id }) { b -> BranchCard(b) }
+                        items(branches, key = { it.id }) { b -> BranchCard(b, lang) }
                     }
                 }
             }
@@ -355,7 +362,7 @@ fun BranchesMarketplaceScreen(
                         )
                     }
                 } else {
-                    items(branches, key = { it.id }) { b -> BranchCard(b) }
+                    items(branches, key = { it.id }) { b -> BranchCard(b, lang) }
                 }
             }
         }
@@ -434,7 +441,7 @@ private fun MarketplaceControlCard(
 }
 
 @Composable
-private fun BranchCard(b: Branch) {
+private fun BranchCard(b: Branch, lang: AppLanguage) {
     ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
@@ -446,7 +453,7 @@ private fun BranchCard(b: Branch) {
                     }
                     val branchMeta = listOfNotNull(
                         b.openingHours.takeIf { it.isNotBlank() },
-                        "IVA ${formatRateLabel(b.taxRate)}",
+                        "${com.example.core.tr(lang, "Imp.", "Tax")} ${formatRateLabel(b.taxRate)}",
                     ).joinToString(" • ")
                     Text(branchMeta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -464,8 +471,10 @@ fun AdminSubscriptionsAuditScreen(
     lang: AppLanguage,
     onChangePlan: (String) -> Unit,
     onChangeCurrency: (String) -> Unit,
+    onChangeMarket: (com.example.core.AppMarket) -> Unit = {},
     onSaveBusinessSettings: (String, String, Double, Double, Double, String) -> Unit,
 ) {
+    val activeMarket = com.example.core.AppMarket.resolve(profile?.countryCode, profile?.currency, profile?.timezone)
     ResponsiveScreenBox(modifier = Modifier.background(MaterialTheme.colorScheme.background)) { windowClass, _ ->
         val hPad = horizontalPaddingFor(windowClass)
         val isExpanded = windowClass.isExpanded
@@ -500,13 +509,46 @@ fun AdminSubscriptionsAuditScreen(
                 )
             }
 
+            // Operating Market Preset (Angola, South Africa, Mozambique)
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(tr(lang, "Mercado / País de Operação", "Operating Market / Country"), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            tr(
+                                lang,
+                                "Atualiza moeda, idioma padrão, fuso horário, imposto e métodos de pagamento.",
+                                "Updates currency, default language, timezone, tax preset, and payment methods.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            com.example.core.AppMarket.entries.forEach { mkt ->
+                                FilterChip(
+                                    selected = activeMarket == mkt,
+                                    onClick = { onChangeMarket(mkt) },
+                                    label = { Text("${mkt.displayName(lang)} • ${mkt.defaultCurrency}") },
+                                    modifier = Modifier.testTag("admin_market_${mkt.code.lowercase()}"),
+                                )
+                            }
+                        }
+                        Text(
+                            "${activeMarket.taxLabel} ${formatRateLabel(activeMarket.defaultTaxRate)} • ${activeMarket.taxIdLabel(lang)} (${activeMarket.taxAuthority}) • ${activeMarket.defaultTimezone}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
             // Configurable Currency
             item(span = { GridItemSpan(maxLineSpan) }) {
                 ExecutiveCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(tr(lang, "Moeda Ativa da Plataforma", "Active Currency"), style = MaterialTheme.typography.titleMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("AOA", "USD", "ZAR", "EUR").forEach { curr ->
+                            com.example.core.SUPPORTED_CURRENCIES.forEach { curr ->
                                 FilterChip(
                                     selected = (profile?.currency ?: "AOA") == curr,
                                     onClick = { onChangeCurrency(curr) },
@@ -622,6 +664,7 @@ private fun BusinessSettingsCard(
     isExpanded: Boolean,
     onSave: (String, String, Double, Double, Double, String) -> Unit,
 ) {
+    val activeMarket = com.example.core.AppMarket.resolve(profile?.countryCode, profile?.currency, profile?.timezone)
     var businessName by remember(profile?.businessName) { mutableStateOf(profile?.businessName.orEmpty()) }
     var nif by remember(profile?.nif) { mutableStateOf(profile?.nif ?: "") }
     var taxRateText by remember(profile?.taxRate) {
@@ -655,7 +698,7 @@ private fun BusinessSettingsCard(
                     OutlinedTextField(
                         value = nif,
                         onValueChange = { nif = it },
-                        label = { Text("NIF") },
+                        label = { Text(activeMarket.taxIdLabel(lang)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -664,7 +707,7 @@ private fun BusinessSettingsCard(
                     OutlinedTextField(
                         value = taxRateText,
                         onValueChange = { taxRateText = it },
-                        label = { Text("IVA (%)") },
+                        label = { Text("${activeMarket.taxLabel} (%)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f),
@@ -697,7 +740,7 @@ private fun BusinessSettingsCard(
                 OutlinedTextField(
                     value = nif,
                     onValueChange = { nif = it },
-                    label = { Text("NIF") },
+                    label = { Text(activeMarket.taxIdLabel(lang)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -705,7 +748,7 @@ private fun BusinessSettingsCard(
                     OutlinedTextField(
                         value = taxRateText,
                         onValueChange = { taxRateText = it },
-                        label = { Text("IVA (%)") },
+                        label = { Text("${activeMarket.taxLabel} (%)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f),
@@ -738,11 +781,14 @@ private fun BusinessSettingsCard(
             )
             Button(
                 onClick = {
-                    val tax = taxRateText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_TAX_RATE
-                    val srv = serviceText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_SERVICE_CHARGE_RATE
-                    val del = deliveryText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_DELIVERY_FEE
-                    onSave(businessName.trim(), nif.trim(), tax, srv, del, promoCodes.trim())
+                    if (businessName.isNotBlank()) {
+                        val tax = taxRateText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_TAX_RATE
+                        val srv = serviceText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_SERVICE_CHARGE_RATE
+                        val del = deliveryText.replace(",", ".").toDoubleOrNull() ?: DEFAULT_DELIVERY_FEE
+                        onSave(businessName.trim(), nif.trim(), tax, srv, del, promoCodes.trim())
+                    }
                 },
+                enabled = businessName.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                 modifier = Modifier
                     .fillMaxWidth()

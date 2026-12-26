@@ -45,8 +45,10 @@ service cloud.firestore {
     function isValidProfile(data, userId) {
       return data.userId == userId &&
              data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 120 &&
-             data.currency is string && data.currency in ['AOA', 'USD', 'ZAR', 'EUR'] &&
-             data.language is string && data.language in ['pt-AO', 'en'] &&
+             data.currency is string && data.currency in ['AOA', 'MZN', 'USD', 'ZAR', 'EUR'] &&
+             data.language is string && data.language in ['pt-AO', 'pt-MZ', 'en'] &&
+             (!('countryCode' in data) || (data.countryCode is string && data.countryCode in ['AO', 'ZA', 'MZ'])) &&
+             optString(data, 'businessType', 60) &&
              optString(data, 'nif', 40) &&
              optString(data, 'phone', 40) &&
              optString(data, 'address', 240) &&
@@ -54,6 +56,7 @@ service cloud.firestore {
              (!( 'plan' in data ) || (data.plan is string && data.plan in ['STARTER', 'PROFESSIONAL', 'ENTERPRISE'])) &&
              optBool(data, 'marketplaceEnabled') &&
              optBool(data, 'seeded') &&
+             optBool(data, 'onboardingCompleted') &&
              optNumber(data, 'taxRate', 0) &&
              optNumber(data, 'serviceChargeRate', 0) &&
              optNumber(data, 'deliveryFee', 0) &&
@@ -104,7 +107,7 @@ service cloud.firestore {
              data.paymentStatus is string && data.paymentStatus in ['PENDING', 'PAID', 'PARTIAL', 'REFUNDED'] &&
              data.total is number && data.total >= 0 &&
              optString(data, 'idempotencyKey', 80) &&
-             (!( 'paymentMethod' in data ) || (data.paymentMethod is string && data.paymentMethod in ['CASH', 'CARD', 'TRANSFER', 'MULTICAIXA', 'SPLIT', 'GIFT_CARD'])) &&
+             (!( 'paymentMethod' in data ) || (data.paymentMethod is string && data.paymentMethod in ['CASH', 'CARD', 'TRANSFER', 'MULTICAIXA', 'MPESA', 'EMOLA', 'EFT', 'SNAPSCAN', 'SPLIT', 'GIFT_CARD'])) &&
              optString(data, 'tableId', 80) &&
              optString(data, 'tableName', 40) &&
              optString(data, 'customerName', 100) &&
@@ -268,13 +271,13 @@ service cloud.firestore {
         allow list: if isOwner(userId);
         allow create: if isOwner(userId) && isValidId(docId) &&
                          incoming().keys().hasAll(['userId', 'businessName', 'currency', 'language', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'businessName', 'nif', 'phone', 'address', 'currency', 'language', 'timezone', 'plan', 'marketplaceEnabled', 'seeded', 'taxRate', 'serviceChargeRate', 'deliveryFee', 'promoCodes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'businessName', 'businessType', 'nif', 'phone', 'address', 'countryCode', 'currency', 'language', 'timezone', 'plan', 'marketplaceEnabled', 'seeded', 'onboardingCompleted', 'taxRate', 'serviceChargeRate', 'deliveryFee', 'promoCodes', 'createdAt', 'updatedAt']) &&
                          isValidProfile(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(docId) &&
                          isValidProfile(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'nif', 'phone', 'address', 'currency', 'language', 'timezone', 'plan', 'marketplaceEnabled', 'seeded', 'taxRate', 'serviceChargeRate', 'deliveryFee', 'promoCodes', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'businessType', 'nif', 'phone', 'address', 'countryCode', 'currency', 'language', 'timezone', 'plan', 'marketplaceEnabled', 'seeded', 'onboardingCompleted', 'taxRate', 'serviceChargeRate', 'deliveryFee', 'promoCodes', 'updatedAt']);
         allow delete: if false;
       }
 

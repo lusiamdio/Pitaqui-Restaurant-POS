@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.AppLanguage
+import com.example.core.AppMarket
 import com.example.core.DEFAULT_DELIVERY_FEE
 import com.example.core.DEFAULT_SERVICE_CHARGE_RATE
 import com.example.core.DEFAULT_TAX_RATE
@@ -27,6 +28,7 @@ import com.example.data.model.DiningTable
 import com.example.data.model.Employee
 import com.example.data.model.Expense
 import com.example.data.model.InventoryItem
+import com.example.data.model.OnboardingSubmission
 import com.example.data.model.OrderRecord
 import com.example.data.model.Product
 import com.example.data.model.PurchaseOrder
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -168,8 +171,29 @@ class RestaurantViewModel(
             _errorBanner.value = root.localizedMessage ?: "Failed to sync $label"
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), initial)
 
+    private val _profileLoaded = MutableStateFlow(false)
+    val profileLoaded: StateFlow<Boolean> = _profileLoaded.asStateFlow()
+
+    private val _isOnboardingSubmitting = MutableStateFlow(false)
+    val isOnboardingSubmitting: StateFlow<Boolean> = _isOnboardingSubmitting.asStateFlow()
+
+    private val _onboardingError = MutableStateFlow<String?>(null)
+    val onboardingError: StateFlow<String?> = _onboardingError.asStateFlow()
+
     val profile: StateFlow<RestaurantProfile?> =
-        observeSafe(repository.observeProfile(currentUserId), null, "profile")
+        repository.observeProfile(currentUserId)
+            .onEach { _profileLoaded.value = true }
+            .catch { error ->
+                val fsError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsError == null && error is CancellationException) throw error
+                val root = fsError ?: error
+                Log.w(TAG, "Stream error [profile]", root)
+                _profileLoaded.value = true
+                _errorBanner.value = root.localizedMessage ?: "Failed to sync profile"
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), null)
 
     val branches: StateFlow<List<Branch>> =
         observeSafe(repository.observeBranches(currentUserId), emptyList(), "branches")
@@ -279,12 +303,9 @@ class RestaurantViewModel(
 
     init {
         viewModelScope.launch {
-            repository.ensureProfileExists(currentUserId, userDisplayName)
-        }
-        viewModelScope.launch {
             profile.collect { p ->
                 if (p != null) {
-                    _language.value = if (p.language == "en") AppLanguage.EN else AppLanguage.PT_AO
+                    _language.value = AppLanguage.fromCode(p.language)
                 }
             }
         }
@@ -303,7 +324,29 @@ class RestaurantViewModel(
 
     fun clearToast() { _toastMessage.value = null }
     fun clearError() { _errorBanner.value = null }
+    fun clearOnboardingError() { _onboardingError.value = null }
     fun dismissReceipt() { _lastReceipt.value = null }
+
+    fun completeOnboarding(submission: OnboardingSubmission) {
+        if (_isOnboardingSubmitting.value) return
+        viewModelScope.launch {
+            _isOnboardingSubmitting.value = true
+            _onboardingError.value = null
+            val res = repository.completeOnboarding(submission, actorLabel())
+            _isOnboardingSubmitting.value = false
+            res.onSuccess { branchId ->
+                _language.value = AppLanguage.fromCode(submission.language)
+                _activeBranchId.value = branchId
+                _toastMessage.value = if (AppLanguage.fromCode(submission.language).isPortuguese) {
+                    "Restaurante configurado e sincronizado!"
+                } else {
+                    "Restaurant launched and synced!"
+                }
+            }.onFailure { err ->
+                _onboardingError.value = err.localizedMessage ?: "Failed to save restaurant setup."
+            }
+        }
+    }
 
     fun setLanguage(lang: AppLanguage) {
         _language.value = lang
@@ -316,6 +359,37 @@ class RestaurantViewModel(
         viewModelScope.launch {
             val res = repository.updateProfileSettings(currency = code)
             if (res.isSuccess) _toastMessage.value = "Moeda / Currency: $code"
+            else _errorBanner.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to update currency"
+        }
+    }
+
+    fun setMarket(market: AppMarket) {
+        _language.value = market.defaultLanguage
+        viewModelScope.launch {
+            val res = repository.updateProfileSettings(
+                countryCode = market.code,
+                currency = market.defaultCurrency,
+                language = market.defaultLanguage.code,
+                timezone = market.defaultTimezone,
+                taxRate = market.defaultTaxRate,
+                serviceChargeRate = market.defaultServiceChargeRate,
+            )
+            if (res.isSuccess) {
+                repository.logAudit(
+                    actorLabel(),
+                    _activeRole.value.name,
+                    "CHANGE_MARKET",
+                    "SETTINGS",
+                    "Market=${market.code} (${market.defaultCurrency}, ${market.taxLabel} ${market.defaultTaxRate}%)",
+                )
+                _toastMessage.value = if (market.defaultLanguage.isPortuguese) {
+                    "Mercado alterado: ${market.displayName(market.defaultLanguage)} (${market.defaultCurrency})"
+                } else {
+                    "Market switched: ${market.displayName(market.defaultLanguage)} (${market.defaultCurrency})"
+                }
+            } else {
+                _errorBanner.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to switch market"
+            }
         }
     }
 
@@ -344,7 +418,7 @@ class RestaurantViewModel(
     fun setActiveBranch(branchId: String) {
         _activeBranchId.value = branchId
         val label = if (branchId.isBlank()) {
-            if (_language.value == AppLanguage.PT_AO) "Todas as Filiais" else "All Branches"
+            if (_language.value.isPortuguese) "Todas as Filiais" else "All Branches"
         } else {
             branches.value.firstOrNull { it.id == branchId }?.name ?: branchId
         }
@@ -360,6 +434,7 @@ class RestaurantViewModel(
         promoCodes: String,
     ) {
         val cleanPromos = promoCodes.trim()
+        val mkt = AppMarket.resolve(profile.value?.countryCode, profile.value?.currency, profile.value?.timezone)
         viewModelScope.launch {
             val res = repository.updateProfileSettings(
                 businessName = businessName,
@@ -375,9 +450,9 @@ class RestaurantViewModel(
                     _activeRole.value.name,
                     "UPDATE_SETTINGS",
                     "SETTINGS",
-                    "IVA=${taxRate}%, Serv=${serviceChargeRate}%, Ent=${deliveryFee}",
+                    "${mkt.taxLabel}=${taxRate}%, Serv=${serviceChargeRate}%, Del=${deliveryFee}",
                 )
-                _toastMessage.value = if (_language.value == AppLanguage.PT_AO) {
+                _toastMessage.value = if (_language.value.isPortuguese) {
                     "Definições fiscais e cupões atualizados"
                 } else {
                     "Business, tax & promo settings saved"
@@ -562,6 +637,7 @@ class RestaurantViewModel(
         }
         val splits = buildStationSplits(c.lines, orderNum, idempotencyKey)
 
+        val receiptMarket = AppMarket.resolve(profile.value?.countryCode, profile.value?.currency, profile.value?.timezone)
         val receipt = ReceiptData(
             orderNumber = orderNum,
             businessName = profile.value?.businessName?.ifBlank { "Pitaqui OS" } ?: "Pitaqui OS",
@@ -585,6 +661,9 @@ class RestaurantViewModel(
             taxRatePercent = c.taxRate,
             serviceChargeRatePercent = c.serviceChargeRate,
             customerName = c.customerName,
+            countryCode = receiptMarket.code,
+            taxLabel = receiptMarket.taxLabel,
+            taxIdLabel = receiptMarket.taxIdLabel(_language.value),
         )
 
         viewModelScope.launch {
@@ -637,7 +716,7 @@ class RestaurantViewModel(
                         )
                     }
                     if (c.selectedCustomerId.isNotBlank()) {
-                        val pts = loyaltyPointsForTotal(c.total)
+                        val pts = loyaltyPointsForTotal(c.total, profile.value?.currency ?: "AOA")
                         repository.recordCustomerOrder(c.selectedCustomerId, c.total, pts)
                     }
                     val splitNote = if (splits.size > 1) " (${splits.size} estações KDS)" else ""
@@ -737,7 +816,8 @@ class RestaurantViewModel(
             val res = repository.saveTable(
                 DiningTable(number = number, area = area, capacity = capacity, status = "AVAILABLE", branchId = effectiveBranchId()),
             )
-            if (res.isSuccess) _toastMessage.value = "Mesa $number adicionada"
+            res.onSuccess { _toastMessage.value = "Mesa $number adicionada" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao adicionar mesa" }
         }
     }
 
@@ -745,27 +825,33 @@ class RestaurantViewModel(
         viewModelScope.launch {
             val clearTotal = if (status == "AVAILABLE") 0.0 else null
             val clearGuests = if (status == "AVAILABLE") 0L else guests
-            repository.updateTableStatus(tableId, status, waiterName = waiter, activeTotal = clearTotal, guestCount = clearGuests)
+            val res = repository.updateTableStatus(tableId, status, waiterName = waiter, activeTotal = clearTotal, guestCount = clearGuests)
+            res.onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao atualizar mesa" }
         }
     }
 
     fun transferTable(fromTable: DiningTable, toTable: DiningTable) {
         viewModelScope.launch {
-            repository.updateTableStatus(
+            val r1 = repository.updateTableStatus(
                 tableId = toTable.id,
                 status = if (fromTable.status == "AVAILABLE") "OCCUPIED" else fromTable.status,
                 waiterName = fromTable.waiterName,
                 activeTotal = fromTable.activeTotal,
                 guestCount = fromTable.guestCount,
             )
-            repository.updateTableStatus(
+            if (r1.isFailure) {
+                _errorBanner.value = r1.exceptionOrNull()?.localizedMessage ?: "Falha ao transferir mesa"
+                return@launch
+            }
+            val r2 = repository.updateTableStatus(
                 tableId = fromTable.id,
                 status = "AVAILABLE",
                 waiterName = "",
                 activeTotal = 0.0,
                 guestCount = 0L,
             )
-            _toastMessage.value = "Transferido ${fromTable.number} → ${toTable.number}"
+            r2.onSuccess { _toastMessage.value = "Transferido ${fromTable.number} → ${toTable.number}" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao libertar mesa de origem" }
         }
     }
 
@@ -777,19 +863,22 @@ class RestaurantViewModel(
         }
         viewModelScope.launch {
             val res = repository.saveProduct(product)
-            if (res.isSuccess) _toastMessage.value = "Produto guardado: ${product.name}"
+            res.onSuccess { _toastMessage.value = "Produto guardado: ${product.name}" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao guardar produto" }
         }
     }
 
     fun toggleProductAvailability(p: Product) {
         viewModelScope.launch {
-            repository.toggleProductAvailability(p.id, !p.available)
+            val res = repository.toggleProductAvailability(p.id, !p.available)
+            res.onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao atualizar disponibilidade" }
         }
     }
 
     fun toggleProductMarketplace(p: Product) {
         viewModelScope.launch {
-            repository.toggleProductMarketplace(p.id, !p.marketplacePublished)
+            val res = repository.toggleProductMarketplace(p.id, !p.marketplacePublished)
+            res.onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao atualizar marketplace" }
         }
     }
 
@@ -809,14 +898,16 @@ class RestaurantViewModel(
                     branchId = effectiveBranchId(),
                 ),
             )
-            if (res.isSuccess) _toastMessage.value = "Ingrediente adicionado"
+            res.onSuccess { _toastMessage.value = "Ingrediente adicionado" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao adicionar ingrediente" }
         }
     }
 
     fun adjustStock(item: InventoryItem, delta: Double, type: String, reason: String) {
         viewModelScope.launch {
             val res = repository.adjustInventory(item, delta, type, reason, actorLabel())
-            if (res.isSuccess) _toastMessage.value = "Stock atualizado: ${item.name}"
+            res.onSuccess { _toastMessage.value = "Stock atualizado: ${item.name}" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao atualizar stock" }
         }
     }
 
@@ -835,14 +926,16 @@ class RestaurantViewModel(
                     branchId = effectiveBranchId(),
                 ),
             )
-            if (res.isSuccess) _toastMessage.value = "Ordem rascunho $poNum criada"
+            res.onSuccess { _toastMessage.value = "Ordem rascunho $poNum criada" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao criar ordem de compra" }
         }
     }
 
     fun addSupplier(name: String, contact: String, phone: String, category: String) {
         viewModelScope.launch {
-            repository.addSupplier(Supplier(name = name, contactName = contact, phone = phone, category = category))
-            _toastMessage.value = "Fornecedor registado"
+            val res = repository.addSupplier(Supplier(name = name, contactName = contact, phone = phone, category = category))
+            res.onSuccess { _toastMessage.value = "Fornecedor registado" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao registar fornecedor" }
         }
     }
 
@@ -852,52 +945,61 @@ class RestaurantViewModel(
             return
         }
         viewModelScope.launch {
-            repository.updatePurchaseOrderStatus(po.id, next)
-            _toastMessage.value = "${po.poNumber} → $next"
+            val res = repository.updatePurchaseOrderStatus(po.id, next)
+            res.onSuccess { _toastMessage.value = "${po.poNumber} → $next" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao atualizar ordem de compra" }
         }
     }
 
     // --- CRM ---
     fun addCustomer(name: String, phone: String, email: String, segment: String) {
         viewModelScope.launch {
-            repository.addCustomer(Customer(name = name, phone = phone, email = email, segment = segment))
-            _toastMessage.value = "Cliente adicionado"
+            val res = repository.addCustomer(Customer(name = name, phone = phone, email = email, segment = segment))
+            res.onSuccess { _toastMessage.value = "Cliente adicionado" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao adicionar cliente" }
         }
     }
 
     // --- Employees & Shifts ---
     fun addEmployee(name: String, role: String, phone: String) {
         viewModelScope.launch {
-            repository.addEmployee(Employee(name = name, role = role, phone = phone, branchId = effectiveBranchId()))
-            _toastMessage.value = "Colaborador registado"
+            val res = repository.addEmployee(Employee(name = name, role = role, phone = phone, branchId = effectiveBranchId()))
+            res.onSuccess { _toastMessage.value = "Colaborador registado" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao registar colaborador" }
         }
     }
 
     fun toggleEmployeeClock(emp: Employee) {
         viewModelScope.launch {
-            repository.toggleEmployeeClock(emp.id, !emp.clockedIn)
+            val res = repository.toggleEmployeeClock(emp.id, !emp.clockedIn)
+            res.onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao atualizar ponto" }
         }
     }
 
     fun openCashShift(cashierName: String, openingCash: Double) {
         viewModelScope.launch {
-            repository.openShift(cashierName, effectiveBranchId(), openingCash)
-            _toastMessage.value = "Turno de caixa aberto"
+            val res = repository.openShift(cashierName, effectiveBranchId(), openingCash)
+            res.onSuccess { _toastMessage.value = "Turno de caixa aberto" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao abrir turno" }
         }
     }
 
     fun closeCashShift(shift: CashShift, declaredCash: Double, notes: String) {
         val expected = calculateExpectedShiftCash(shift, orders.value)
         viewModelScope.launch {
-            repository.closeShift(shift.id, expected, declaredCash, notes)
-            repository.logAudit(
-                actorLabel(),
-                _activeRole.value.name,
-                "CLOSE_SHIFT",
-                "SHIFT",
-                "Declarado: $declaredCash / Esperado: $expected (Branch=${shift.branchId})",
-            )
-            _toastMessage.value = "Turno fechado e reconciliado"
+            val res = repository.closeShift(shift.id, expected, declaredCash, notes)
+            res.onSuccess {
+                repository.logAudit(
+                    actorLabel(),
+                    _activeRole.value.name,
+                    "CLOSE_SHIFT",
+                    "SHIFT",
+                    "Declarado: $declaredCash / Esperado: $expected (Branch=${shift.branchId})",
+                )
+                _toastMessage.value = "Turno fechado e reconciliado"
+            }.onFailure {
+                _errorBanner.value = it.localizedMessage ?: "Falha ao fechar turno"
+            }
         }
     }
 
@@ -905,7 +1007,7 @@ class RestaurantViewModel(
     fun addBranch(name: String, address: String, phone: String, hours: String) {
         viewModelScope.launch {
             val cfg = pricingConfig.value
-            repository.addBranch(
+            val res = repository.addBranch(
                 Branch(
                     name = name,
                     address = address,
@@ -915,22 +1017,29 @@ class RestaurantViewModel(
                     openingHours = hours,
                 ),
             )
-            _toastMessage.value = "Filial criada: $name"
+            res.onSuccess { _toastMessage.value = "Filial criada: $name" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao criar filial" }
         }
     }
 
     fun addExpense(title: String, category: String, amount: Double) {
         viewModelScope.launch {
-            repository.addExpense(Expense(title = title, category = category, amount = amount, branchId = effectiveBranchId(), recordedBy = actorLabel()))
-            _toastMessage.value = "Despesa registada"
+            val res = repository.addExpense(Expense(title = title, category = category, amount = amount, branchId = effectiveBranchId(), recordedBy = actorLabel()))
+            res.onSuccess { _toastMessage.value = "Despesa registada" }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Falha ao registar despesa" }
         }
     }
 
     // --- Real Firebase AI Logic Business Assistant ---
     fun askAiAssistant(question: String) {
         if (question.isBlank()) return
-        val langLabel = if (_language.value == AppLanguage.PT_AO) "Portuguese (Angola)" else "English"
-        val curr = profile.value?.currency ?: "AOA"
+        val langLabel = when (_language.value) {
+            AppLanguage.PT_AO -> "Portuguese (Angola)"
+            AppLanguage.PT_MZ -> "Portuguese (Mozambique)"
+            AppLanguage.EN -> "English"
+        }
+        val mkt = AppMarket.resolve(profile.value?.countryCode, profile.value?.currency, profile.value?.timezone)
+        val curr = profile.value?.currency ?: mkt.defaultCurrency
         val fs = financialSummary.value
         val lowStock = filteredInventory.value.filter { it.currentQty <= it.minQty }
             .joinToString("; ") { "${it.name}: ${it.currentQty}/${it.minQty} ${it.unit}" }
@@ -946,7 +1055,8 @@ class RestaurantViewModel(
 
         val fullPrompt = """
             Respond in $langLabel.
-            Restaurant: ${profile.value?.businessName?.ifBlank { "Unnamed Restaurant" } ?: "Unnamed Restaurant"} | Currency: $curr | Branches: $branchesText
+            Market: ${mkt.displayEn} (${mkt.taxLabel}, Tax Authority: ${mkt.taxAuthority})
+            Restaurant: ${profile.value?.businessName?.ifBlank { "Unnamed Restaurant" } ?: "Unnamed Restaurant"} | Currency: $curr | Timezone: ${profile.value?.timezone ?: mkt.defaultTimezone} | Branches: $branchesText
             CONFIRMED FINANCIAL SNAPSHOT:
             - Gross Sales: ${formatCurrency(fs.grossSales, curr)}
             - Discounts: ${formatCurrency(fs.discounts, curr)}

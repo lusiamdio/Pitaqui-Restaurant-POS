@@ -15,6 +15,7 @@ import com.example.data.model.DiningTable
 import com.example.data.model.Employee
 import com.example.data.model.Expense
 import com.example.data.model.InventoryItem
+import com.example.data.model.OnboardingSubmission
 import com.example.data.model.OrderRecord
 import com.example.data.model.Product
 import com.example.data.model.PurchaseOrder
@@ -325,13 +326,213 @@ class RestaurantRepository(
         }
     }
 
+    // --- Onboarding (atomic batch commit aligned with firestore.rules) ---
+    suspend fun completeOnboarding(
+        submission: OnboardingSubmission,
+        actorName: String,
+    ): Result<String> {
+        val uid = runCatching { requireUid() }.getOrElse { return Result.failure(it) }
+        val cleanName = submission.businessName.trim().take(120)
+        val cleanBranchName = submission.branchName.trim().take(100)
+        if (cleanName.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Restaurant name is required."))
+        }
+        if (cleanBranchName.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Primary branch name is required."))
+        }
+        val safeCountry = if (submission.countryCode in listOf("AO", "ZA", "MZ")) submission.countryCode else "AO"
+        val safeCurrency = if (submission.currency in listOf("AOA", "MZN", "USD", "ZAR", "EUR")) submission.currency else "AOA"
+        val safeLang = if (submission.language in listOf("pt-AO", "pt-MZ", "en")) submission.language else "pt-AO"
+        val safePlan = if (submission.plan in listOf("STARTER", "PROFESSIONAL", "ENTERPRISE")) submission.plan else "ENTERPRISE"
+        val safeTax = submission.taxRate.coerceIn(0.0, 50.0)
+        val safeService = submission.serviceChargeRate.coerceIn(0.0, 30.0)
+        val safeDelivery = submission.deliveryFee.coerceAtLeast(0.0)
+
+        val profileRef = userCol(uid, "settings").document("profile")
+        val branchRef = userCol(uid, "branches").document()
+        val auditRef = userCol(uid, "audit_logs").document()
+
+        return try {
+            val existingProfile = profileRef.get().await()
+            val batch = db.batch()
+
+            if (existingProfile.exists()) {
+                batch.update(
+                    profileRef,
+                    cleanMap(
+                        mapOf(
+                            "businessName" to cleanName,
+                            "businessType" to submission.businessType.trim().take(60),
+                            "nif" to submission.nif.trim().take(40),
+                            "phone" to submission.phone.trim().take(40),
+                            "address" to submission.address.trim().take(240),
+                            "countryCode" to safeCountry,
+                            "currency" to safeCurrency,
+                            "language" to safeLang,
+                            "timezone" to submission.timezone.trim().take(60).ifBlank { "Africa/Luanda" },
+                            "plan" to safePlan,
+                            "marketplaceEnabled" to submission.marketplaceEnabled,
+                            "seeded" to false,
+                            "onboardingCompleted" to true,
+                            "taxRate" to safeTax,
+                            "serviceChargeRate" to safeService,
+                            "deliveryFee" to safeDelivery,
+                            "promoCodes" to submission.promoCodes.trim().take(400),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    ),
+                )
+            } else {
+                batch.set(
+                    profileRef,
+                    cleanMap(
+                        mapOf(
+                            "userId" to uid,
+                            "businessName" to cleanName,
+                            "businessType" to submission.businessType.trim().take(60),
+                            "nif" to submission.nif.trim().take(40),
+                            "phone" to submission.phone.trim().take(40),
+                            "address" to submission.address.trim().take(240),
+                            "countryCode" to safeCountry,
+                            "currency" to safeCurrency,
+                            "language" to safeLang,
+                            "timezone" to submission.timezone.trim().take(60).ifBlank { "Africa/Luanda" },
+                            "plan" to safePlan,
+                            "marketplaceEnabled" to submission.marketplaceEnabled,
+                            "seeded" to false,
+                            "onboardingCompleted" to true,
+                            "taxRate" to safeTax,
+                            "serviceChargeRate" to safeService,
+                            "deliveryFee" to safeDelivery,
+                            "promoCodes" to submission.promoCodes.trim().take(400),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    ),
+                )
+            }
+
+            batch.set(
+                branchRef,
+                cleanMap(
+                    mapOf(
+                        "userId" to uid,
+                        "name" to cleanBranchName,
+                        "address" to submission.branchAddress.trim().take(240),
+                        "phone" to submission.branchPhone.trim().take(40),
+                        "taxRate" to safeTax,
+                        "serviceChargeRate" to safeService,
+                        "openingHours" to submission.branchHours.trim().take(80),
+                        "status" to "ACTIVE",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                ),
+            )
+
+            submission.starterTables.forEach { t ->
+                val num = t.number.trim().take(20)
+                val area = t.area.trim().take(60)
+                if (num.isNotEmpty() && area.isNotEmpty()) {
+                    val tableRef = userCol(uid, "tables").document()
+                    batch.set(
+                        tableRef,
+                        cleanMap(
+                            mapOf(
+                                "userId" to uid,
+                                "number" to num,
+                                "area" to area,
+                                "capacity" to t.capacity.coerceIn(1L, 40L),
+                                "status" to "AVAILABLE",
+                                "waiterName" to "",
+                                "activeOrderId" to "",
+                                "activeTotal" to 0.0,
+                                "guestCount" to 0L,
+                                "branchId" to branchRef.id,
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp(),
+                            ),
+                        ),
+                    )
+                }
+            }
+
+            submission.starterProducts.forEachIndexed { idx, p ->
+                val pName = p.name.trim().take(120)
+                val pCat = p.category.trim().take(60)
+                val safeStation = if (p.station in listOf("MAIN", "GRILL", "DRINKS", "BAKERY", "DESSERTS")) p.station else "MAIN"
+                if (pName.isNotEmpty() && pCat.isNotEmpty()) {
+                    val prodRef = userCol(uid, "products").document()
+                    batch.set(
+                        prodRef,
+                        cleanMap(
+                            mapOf(
+                                "userId" to uid,
+                                "sku" to "SKU-${(System.currentTimeMillis() + idx) % 10000}",
+                                "barcode" to "",
+                                "name" to pName,
+                                "description" to "",
+                                "category" to pCat,
+                                "price" to p.price.coerceAtLeast(0.0),
+                                "costPrice" to p.costPrice.coerceAtLeast(0.0),
+                                "taxRate" to safeTax,
+                                "station" to safeStation,
+                                "available" to true,
+                                "favorite" to false,
+                                "stockTracked" to true,
+                                "marketplacePublished" to submission.marketplaceEnabled,
+                                "imageKey" to when (safeStation) {
+                                    "DRINKS" -> "drink"
+                                    "GRILL" -> "grill"
+                                    else -> "moamba"
+                                },
+                                "recipeSummary" to "",
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp(),
+                            ),
+                        ),
+                    )
+                }
+            }
+
+            batch.set(
+                auditRef,
+                cleanMap(
+                    mapOf(
+                        "userId" to uid,
+                        "actorName" to actorName.trim().take(100).ifBlank { "Owner" },
+                        "role" to "OWNER",
+                        "action" to "ONBOARDING_COMPLETED",
+                        "entity" to "RESTAURANT",
+                        "details" to "Market=$safeCountry | Business=$cleanName | Branch=$cleanBranchName | Tables=${submission.starterTables.size} | Menu=${submission.starterProducts.size}".take(300),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                    ),
+                ),
+            )
+
+            batch.commit().await()
+            Result.success(branchRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, profileRef.path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun updateProfileSettings(
         businessName: String? = null,
+        businessType: String? = null,
         nif: String? = null,
+        phone: String? = null,
+        address: String? = null,
+        countryCode: String? = null,
         currency: String? = null,
         language: String? = null,
+        timezone: String? = null,
         plan: String? = null,
         marketplaceEnabled: Boolean? = null,
+        onboardingCompleted: Boolean? = null,
         taxRate: Double? = null,
         serviceChargeRate: Double? = null,
         deliveryFee: Double? = null,
@@ -343,11 +544,17 @@ class RestaurantRepository(
             val updates = cleanMap(
                 mapOf(
                     "businessName" to businessName?.trim()?.take(120)?.takeIf { it.isNotEmpty() },
+                    "businessType" to businessType?.trim()?.take(60),
                     "nif" to nif?.trim()?.take(40),
+                    "phone" to phone?.trim()?.take(40),
+                    "address" to address?.trim()?.take(240),
+                    "countryCode" to countryCode?.takeIf { it in listOf("AO", "ZA", "MZ") },
                     "currency" to currency,
                     "language" to language,
+                    "timezone" to timezone?.trim()?.take(60)?.takeIf { it.isNotEmpty() },
                     "plan" to plan,
                     "marketplaceEnabled" to marketplaceEnabled,
+                    "onboardingCompleted" to onboardingCompleted,
                     "taxRate" to taxRate?.coerceIn(0.0, 50.0),
                     "serviceChargeRate" to serviceChargeRate?.coerceIn(0.0, 30.0),
                     "deliveryFee" to deliveryFee?.coerceAtLeast(0.0),

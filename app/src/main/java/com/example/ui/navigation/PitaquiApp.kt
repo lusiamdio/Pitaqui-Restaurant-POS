@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material.icons.rounded.TableRestaurant
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -110,6 +111,7 @@ import com.example.ui.screens.InventoryScreen
 import com.example.ui.screens.KdsScreen
 import com.example.ui.screens.MenuManagementScreen
 import com.example.ui.screens.ModulesHubScreen
+import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PosScreen
 import com.example.ui.screens.SubModule
 import com.example.ui.screens.SuppliersScreen
@@ -194,6 +196,9 @@ private fun PitaquiAuthenticatedShell(
     val activeRole by vm.activeRole.collectAsStateWithLifecycle()
     val isOnline by vm.isOnline.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val profileLoaded by vm.profileLoaded.collectAsStateWithLifecycle()
+    val isOnboardingSubmitting by vm.isOnboardingSubmitting.collectAsStateWithLifecycle()
+    val onboardingError by vm.onboardingError.collectAsStateWithLifecycle()
     val branches by vm.branches.collectAsStateWithLifecycle()
     val activeBranchId by vm.activeBranchId.collectAsStateWithLifecycle()
     val pricingConfig by vm.pricingConfig.collectAsStateWithLifecycle()
@@ -218,11 +223,37 @@ private fun PitaquiAuthenticatedShell(
     val toast by vm.toastMessage.collectAsStateWithLifecycle()
     val errorBanner by vm.errorBanner.collectAsStateWithLifecycle()
 
+    if (!profileLoaded) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Navy950),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(color = Gold500)
+        }
+        return
+    }
+
+    val currentProfile = profile
+    if (currentProfile == null || !currentProfile.onboardingCompleted || currentProfile.businessName.isBlank()) {
+        OnboardingScreen(
+            initialDisplayName = userDisplayName,
+            isSubmitting = isOnboardingSubmitting,
+            errorMessage = onboardingError,
+            onClearError = vm::clearOnboardingError,
+            onComplete = vm::completeOnboarding,
+            onSignOut = { signOutUser(credentialManager, scope) },
+        )
+        return
+    }
+
     var activeTab by remember { mutableStateOf(MainTab.DASHBOARD) }
     var activeSubModule by remember { mutableStateOf<SubModule?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val currency = profile?.currency ?: "AOA"
+    val activeMarket = com.example.core.AppMarket.resolve(profile?.countryCode, profile?.currency, profile?.timezone)
+    val currency = profile?.currency ?: activeMarket.defaultCurrency
     val pendingCount = remember(pendingTx) { pendingTx.count { it.syncStatus == "PENDING" } }
     val activeBranchLabel = remember(branches, activeBranchId, lang) {
         if (activeBranchId.isBlank()) tr(lang, "Todas Filiais", "All Branches")
@@ -400,15 +431,10 @@ private fun PitaquiAuthenticatedShell(
                             }
                             if (useSidebar) {
                                 TextButton(
-                                    onClick = {
-                                        vm.setLanguage(
-                                            if (lang == com.example.core.AppLanguage.PT_AO) com.example.core.AppLanguage.EN
-                                            else com.example.core.AppLanguage.PT_AO,
-                                        )
-                                    },
+                                    onClick = { vm.setLanguage(lang.next()) },
                                 ) {
                                     Text(
-                                        if (lang == com.example.core.AppLanguage.PT_AO) "PT-AO" else "EN",
+                                        lang.label,
                                         fontWeight = FontWeight.Bold,
                                         color = Navy900,
                                     )
@@ -533,8 +559,9 @@ private fun PitaquiAuthenticatedShell(
                             orders = orders,
                             expenses = expenses,
                             currencyCode = currency,
-                            taxRate = profile?.taxRate ?: com.example.core.DEFAULT_TAX_RATE,
+                            taxRate = profile?.taxRate ?: activeMarket.defaultTaxRate,
                             lang = lang,
+                            taxLabel = activeMarket.taxLabel,
                             onAddExpense = vm::addExpense,
                         )
                         SubModule.AI -> AiAssistantScreen(
@@ -557,6 +584,7 @@ private fun PitaquiAuthenticatedShell(
                             lang = lang,
                             onChangePlan = vm::setSubscriptionPlan,
                             onChangeCurrency = vm::setCurrency,
+                            onChangeMarket = vm::setMarket,
                             onSaveBusinessSettings = vm::updateBusinessSettings,
                         )
                         null -> when (activeTab) {
@@ -584,6 +612,7 @@ private fun PitaquiAuthenticatedShell(
                                 currencyCode = currency,
                                 lang = lang,
                                 isOnline = isOnline,
+                                market = activeMarket,
                                 onAddProduct = vm::addToCart,
                                 onUpdateQty = vm::updateCartQty,
                                 onSetOrderType = vm::setOrderType,
@@ -765,14 +794,14 @@ private fun TabletPermanentSidebar(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = if (lang == AppLanguage.PT_AO) "EN" else "PT-AO",
+                    text = lang.label,
                     style = MaterialTheme.typography.labelMedium,
                     color = Gold400,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable {
-                            onToggleLanguage(if (lang == AppLanguage.PT_AO) AppLanguage.EN else AppLanguage.PT_AO)
+                            onToggleLanguage(lang.next())
                         }
                         .padding(horizontal = 10.dp, vertical = 12.dp),
                 )

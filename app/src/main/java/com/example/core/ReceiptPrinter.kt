@@ -27,7 +27,7 @@ fun buildReceiptShareText(
 ): String = buildString {
     appendLine(receipt.businessName.ifBlank { "Pitaqui OS" }.uppercase())
     val headerMeta = listOfNotNull(
-        receipt.nif.takeIf { it.isNotBlank() && it != "—" }?.let { "NIF: $it" },
+        receipt.nif.takeIf { it.isNotBlank() && it != "—" }?.let { "${receipt.taxIdLabel}: $it" },
         receipt.branchName.takeIf { it.isNotBlank() },
     ).joinToString(" | ")
     if (headerMeta.isNotBlank()) appendLine(headerMeta)
@@ -50,7 +50,7 @@ fun buildReceiptShareText(
     if (receipt.discount > 0.0) {
         appendLine("${tr(lang, "Desconto", "Discount")}: -${formatCurrency(receipt.discount, currencyCode)}")
     }
-    appendLine("IVA (${formatRateLabel(receipt.taxRatePercent)}): ${formatCurrency(receipt.tax, currencyCode)}")
+    appendLine("${receipt.taxLabel} (${formatRateLabel(receipt.taxRatePercent)}): ${formatCurrency(receipt.tax, currencyCode)}")
     if (receipt.serviceCharge > 0.0) {
         appendLine("${tr(lang, "Taxa Serviço", "Service Charge")} (${formatRateLabel(receipt.serviceChargeRatePercent)}): ${formatCurrency(receipt.serviceCharge, currencyCode)}")
     }
@@ -59,7 +59,7 @@ fun buildReceiptShareText(
     }
     appendLine("TOTAL: ${formatCurrency(receipt.total, currencyCode)}")
     appendLine("--------------------------------")
-    appendLine("${tr(lang, "Pagamento", "Payment")}: ${receipt.paymentMethod}")
+    appendLine("${tr(lang, "Pagamento", "Payment")}: ${formatPaymentMethodLabel(receipt.paymentMethod, lang)}")
     appendLine("${tr(lang, "Valor Pago", "Paid")}: ${formatCurrency(receipt.amountPaid, currencyCode)}")
     if (receipt.changeDue > 0.0) {
         appendLine("${tr(lang, "Troco", "Change")}: ${formatCurrency(receipt.changeDue, currencyCode)}")
@@ -191,7 +191,7 @@ private class PitaquiReceiptPrintAdapter(
             canvas.drawText(receipt.businessName.ifBlank { "Pitaqui OS" }.take(28), cx, y, titlePaint)
             y += 14f
             val headerMeta = listOfNotNull(
-                receipt.nif.takeIf { it.isNotBlank() && it != "—" }?.let { "NIF: $it" },
+                receipt.nif.takeIf { it.isNotBlank() && it != "—" }?.let { "${receipt.taxIdLabel}: $it" },
                 receipt.branchName.takeIf { it.isNotBlank() }?.take(22),
             ).joinToString(" | ")
             if (headerMeta.isNotBlank()) {
@@ -238,7 +238,7 @@ private class PitaquiReceiptPrintAdapter(
             if (receipt.discount > 0.0) {
                 drawRow(tr(lang, "Desconto", "Discount"), "-${formatCurrency(receipt.discount, currencyCode)}")
             }
-            drawRow("IVA (${formatRateLabel(receipt.taxRatePercent)})", formatCurrency(receipt.tax, currencyCode))
+            drawRow("${receipt.taxLabel} (${formatRateLabel(receipt.taxRatePercent)})", formatCurrency(receipt.tax, currencyCode))
             if (receipt.serviceCharge > 0.0) {
                 drawRow(
                     "${tr(lang, "Serviço", "Service")} (${formatRateLabel(receipt.serviceChargeRatePercent)})",
@@ -257,7 +257,7 @@ private class PitaquiReceiptPrintAdapter(
             canvas.drawText(formatCurrency(receipt.total, currencyCode), width - pad, y, boldRight)
             y += 16f
 
-            drawRow(tr(lang, "Pagamento", "Payment"), receipt.paymentMethod)
+            drawRow(tr(lang, "Pagamento", "Payment"), formatPaymentMethodLabel(receipt.paymentMethod, lang))
             drawRow(tr(lang, "Valor Pago", "Paid"), formatCurrency(receipt.amountPaid, currencyCode))
             if (receipt.changeDue > 0.0) {
                 drawRow(tr(lang, "Troco", "Change"), formatCurrency(receipt.changeDue, currencyCode))

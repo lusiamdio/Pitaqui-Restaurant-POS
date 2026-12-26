@@ -521,9 +521,11 @@ private fun AddTableDialog(
                 Button(
                     onClick = {
                         val cap = capacity.toLongOrNull() ?: 0L
-                        if (number.isNotBlank() && cap > 0L) onCreate(number.trim(), area.trim(), cap)
+                        if (number.isNotBlank() && area.isNotBlank() && cap > 0L) {
+                            onCreate(number.trim(), area.trim(), cap)
+                        }
                     },
-                    enabled = number.isNotBlank() && (capacity.toLongOrNull() ?: 0L) > 0L,
+                    enabled = number.isNotBlank() && area.isNotBlank() && (capacity.toLongOrNull() ?: 0L) > 0L,
                     colors = ButtonDefaults.buttonColors(containerColor = Navy900),
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) { Text(tr(lang, "Guardar", "Save")) }

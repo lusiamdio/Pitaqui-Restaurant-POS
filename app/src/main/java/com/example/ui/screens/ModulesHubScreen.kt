@@ -114,16 +114,13 @@ fun ModulesHubScreen(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = lang == AppLanguage.PT_AO,
-                            onClick = { onToggleLanguage(AppLanguage.PT_AO) },
-                            label = { Text("PT-AO") },
-                        )
-                        FilterChip(
-                            selected = lang == AppLanguage.EN,
-                            onClick = { onToggleLanguage(AppLanguage.EN) },
-                            label = { Text("EN") },
-                        )
+                        listOf(AppLanguage.PT_AO, AppLanguage.PT_MZ, AppLanguage.EN).forEach { opt ->
+                            FilterChip(
+                                selected = lang == opt,
+                                onClick = { onToggleLanguage(opt) },
+                                label = { Text(opt.label) },
+                            )
+                        }
                     }
                 }
             }

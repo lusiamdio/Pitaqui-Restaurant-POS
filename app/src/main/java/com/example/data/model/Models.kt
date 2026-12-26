@@ -12,15 +12,18 @@ data class RestaurantProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
     val businessName: String = "",
+    val businessType: String = "",
     val nif: String = "",
     val phone: String = "",
     val address: String = "",
+    val countryCode: String = "AO",
     val currency: String = "AOA",
     val language: String = "pt-AO",
     val timezone: String = "Africa/Luanda",
     val plan: String = "ENTERPRISE",
     val marketplaceEnabled: Boolean = true,
     val seeded: Boolean = false,
+    val onboardingCompleted: Boolean = true,
     val taxRate: Double = 14.0,
     val serviceChargeRate: Double = 5.0,
     val deliveryFee: Double = 1500.0,
@@ -313,4 +316,48 @@ data class ReceiptData(
     val taxRatePercent: Double = 14.0,
     val serviceChargeRatePercent: Double = 5.0,
     val customerName: String = "",
+    val countryCode: String = "AO",
+    val taxLabel: String = "IVA",
+    val taxIdLabel: String = "NIF",
 )
+
+data class OnboardingTableDraft(
+    val id: String,
+    val number: String,
+    val area: String,
+    val capacity: Long,
+)
+
+data class OnboardingProductDraft(
+    val id: String,
+    val name: String,
+    val category: String,
+    val price: Double,
+    val costPrice: Double,
+    val station: String,
+)
+
+data class OnboardingSubmission(
+    val businessName: String,
+    val businessType: String,
+    val nif: String,
+    val phone: String,
+    val address: String,
+    val countryCode: String = "AO",
+    val currency: String,
+    val language: String,
+    val timezone: String,
+    val taxRate: Double,
+    val serviceChargeRate: Double,
+    val deliveryFee: Double,
+    val promoCodes: String,
+    val branchName: String,
+    val branchAddress: String,
+    val branchPhone: String,
+    val branchHours: String,
+    val plan: String,
+    val marketplaceEnabled: Boolean,
+    val starterTables: List<OnboardingTableDraft> = emptyList(),
+    val starterProducts: List<OnboardingProductDraft> = emptyList(),
+)
+

@@ -63,6 +63,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.AppLanguage
 import com.example.core.formatCurrency
+import com.example.core.formatPaymentMethodLabel
 import com.example.core.formatRateLabel
 import com.example.core.printReceiptPdf
 import com.example.core.shareReceiptText
@@ -459,7 +460,7 @@ fun ReceiptModalDialog(
                     color = Navy900,
                 )
                 val receiptHeaderMeta = listOfNotNull(
-                    receipt.nif.takeIf { it.isNotBlank() && it != "—" }?.let { "NIF: $it" },
+                    receipt.nif.takeIf { it.isNotBlank() && it != "—" }?.let { "${receipt.taxIdLabel}: $it" },
                     receipt.branchName.takeIf { it.isNotBlank() },
                 ).joinToString(" • ")
                 if (receiptHeaderMeta.isNotBlank()) {
@@ -502,7 +503,7 @@ fun ReceiptModalDialog(
                     if (receipt.discount > 0) {
                         ReceiptRow(tr(lang, "Desconto", "Discount"), "-${formatCurrency(receipt.discount, currencyCode)}", mono = true)
                     }
-                    ReceiptRow("IVA (${formatRateLabel(receipt.taxRatePercent)})", formatCurrency(receipt.tax, currencyCode), mono = true)
+                    ReceiptRow("${receipt.taxLabel} (${formatRateLabel(receipt.taxRatePercent)})", formatCurrency(receipt.tax, currencyCode), mono = true)
                     if (receipt.serviceCharge > 0) {
                         ReceiptRow(
                             "${tr(lang, "Taxa Serviço", "Service Charge")} (${formatRateLabel(receipt.serviceChargeRatePercent)})",
@@ -527,7 +528,7 @@ fun ReceiptModalDialog(
                             fontSize = 16.sp,
                         )
                     }
-                    ReceiptRow(tr(lang, "Pagamento", "Payment"), receipt.paymentMethod)
+                    ReceiptRow(tr(lang, "Pagamento", "Payment"), formatPaymentMethodLabel(receipt.paymentMethod, lang))
                     ReceiptRow(tr(lang, "Valor Pago", "Amount Paid"), formatCurrency(receipt.amountPaid, currencyCode), mono = true)
                     if (receipt.changeDue > 0) {
                         ReceiptRow(tr(lang, "Troco", "Change Due"), formatCurrency(receipt.changeDue, currencyCode), mono = true)

@@ -239,7 +239,7 @@ fun AuthScreen(
                 ) {
                     AsyncLocalDrawable(
                         resId = R.drawable.img_hero_restaurant,
-                        contentDescription = "Pitaqui Luanda Restaurant",
+                        contentDescription = "Pitaqui Restaurant OS",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
@@ -282,7 +282,7 @@ fun AuthScreen(
                                     letterSpacing = 1.5.sp,
                                 )
                                 Text(
-                                    text = "RESTAURANT OS • ANGOLA",
+                                    text = "RESTAURANT OS • AO • ZA • MZ",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Gold400,
                                     letterSpacing = 1.2.sp,
@@ -297,7 +297,7 @@ fun AuthScreen(
                                 color = Color.White,
                             )
                             Text(
-                                text = "POS táctil offline-first, KDS em tempo real, gestão de mesas, inventário com receitas, CRM, multi-filiais e inteligência IA — em Kwanzas (AOA).",
+                                text = "POS táctil offline-first, KDS em tempo real, gestão de mesas, inventário, CRM, multi-filiais e IA — para Angola (AOA), África do Sul (ZAR) e Moçambique (MZN).",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = Color(0xFFE2E8F0),
                             )
@@ -336,7 +336,7 @@ fun AuthScreen(
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FeatureRow(Icons.Rounded.PointOfSale, "POS & Multicaixa Express", "IVA 14%, descontos, recibos e vendas suspensas")
+                            FeatureRow(Icons.Rounded.PointOfSale, "POS & Pagamentos Locais", "Multicaixa (AO), SnapScan/EFT (ZA) e M-Pesa/e-Mola (MZ)")
                             FeatureRow(Icons.Rounded.Restaurant, "Cozinha (KDS) & Mesas", "Roteamento automático por estação e mapa visual")
                             FeatureRow(Icons.Rounded.CloudOff, "Offline-First Seguro", "Fila local idempotente com sincronização automática")
                             FeatureRow(Icons.Rounded.AutoAwesome, "Assistente IA Executivo", "Previsões baseadas nos seus dados reais em tempo real")
@@ -409,7 +409,7 @@ fun AuthScreen(
                         }
 
                         Text(
-                            text = "Autenticação segura • PT-AO / EN • Africa/Luanda",
+                            text = "Autenticação segura • PT-AO / PT-MZ / EN • AOA / ZAR / MZN",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8),
                             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -422,7 +422,7 @@ fun AuthScreen(
             Box(modifier = Modifier.fillMaxSize()) {
                 AsyncLocalDrawable(
                     resId = R.drawable.img_hero_restaurant,
-                    contentDescription = "Pitaqui Luanda Restaurant",
+                    contentDescription = "Pitaqui Restaurant OS",
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(340.dp),
@@ -475,7 +475,7 @@ fun AuthScreen(
                                     letterSpacing = 1.5.sp,
                                 )
                                 Text(
-                                    text = "RESTAURANT OS • ANGOLA",
+                                    text = "RESTAURANT OS • AO • ZA • MZ",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Gold400,
                                     letterSpacing = 1.2.sp,
@@ -491,14 +491,14 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "POS táctil offline-first, KDS em tempo real, gestão de mesas, inventário com receitas, CRM, multi-filiais e inteligência IA — em Kwanzas (AOA).",
+                            text = "POS táctil offline-first, KDS em tempo real, gestão de mesas, inventário, CRM, multi-filiais e IA — para Angola (AOA), África do Sul (ZAR) e Moçambique (MZN).",
                             style = MaterialTheme.typography.bodyLarge,
                             color = Color(0xFFCBD5E1),
                         )
 
                         Spacer(modifier = Modifier.height(24.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FeatureRow(Icons.Rounded.PointOfSale, "POS & Multicaixa Express", "IVA 14%, descontos, recibos e vendas suspensas")
+                            FeatureRow(Icons.Rounded.PointOfSale, "POS & Pagamentos Locais", "Multicaixa (AO), SnapScan/EFT (ZA) e M-Pesa/e-Mola (MZ)")
                             FeatureRow(Icons.Rounded.Restaurant, "Cozinha (KDS) & Mesas", "Roteamento automático por estação e mapa visual")
                             FeatureRow(Icons.Rounded.CloudOff, "Offline-First Seguro", "Fila local idempotente com sincronização automática")
                             FeatureRow(Icons.Rounded.AutoAwesome, "Assistente IA Executivo", "Previsões baseadas nos seus dados reais em tempo real")
@@ -573,7 +573,7 @@ fun AuthScreen(
                         }
 
                         Text(
-                            text = "Autenticação segura • PT-AO / EN • Africa/Luanda",
+                            text = "Autenticação segura • PT-AO / PT-MZ / EN • AOA / ZAR / MZN",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8),
                             modifier = Modifier.align(Alignment.CenterHorizontally),

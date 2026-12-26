@@ -66,7 +66,7 @@ fun AiAssistantScreen(
     onAsk: (String) -> Unit,
 ) {
     var question by remember { mutableStateOf("") }
-    val quickPrompts = if (lang == AppLanguage.PT_AO) listOf(
+    val quickPrompts = if (lang.isPortuguese) listOf(
         "Quais produtos têm maior margem bruta?",
         "Que ingredientes podem esgotar em breve?",
         "Resumo financeiro e recomendações",
